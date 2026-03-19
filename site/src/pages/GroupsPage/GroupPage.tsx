@@ -158,7 +158,6 @@ const GroupPage: FC = () => {
 							membersQuery,
 							filterProps: {
 								filter: useFilterResult,
-								error: groupQuery.error,
 							},
 						} satisfies GroupPageOutletContext
 					}
