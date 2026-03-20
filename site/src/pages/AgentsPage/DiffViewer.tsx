@@ -815,20 +815,8 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	const [viewportHeight, setViewportHeight] = useState(0);
 	const diffScrollRef = useCallback(
 		(node: HTMLDivElement | null) => {
-				if (!node) {
-					// On React 19 the cleanup function returned by
-					// the happy path handles unmount. This branch
-					// only runs when closest() failed on the
-					// previous mount (no cleanup was returned) or
-					// on React 18 where ref cleanups aren't called.
-					diffViewportRef.current = null;
-					virtualizer?.cleanUp();
-					return;
-				}
-			// Walk up to the Radix ScrollArea viewport — the real
-			// overflow:scroll container the virtualizer must own.
-			const viewport = node.closest<HTMLElement>(
-				"[data-radix-scroll-area-viewport]",
+				// Walk up to the Radix ScrollArea viewport — the real			// overflow:scroll container the virtualizer must own.
+				const viewport = node?.closest<HTMLElement>(				"[data-radix-scroll-area-viewport]",
 			);
 			if (!viewport) return;
 
