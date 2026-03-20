@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -2560,6 +2561,17 @@ var allowedChatFileMIMETypes = map[string]bool{
 	"image/svg+xml": false, // SVG can contain scripts.
 }
 
+func allowedChatFileMIMETypesStr() string {
+	var types []string
+	for t, allowed := range allowedChatFileMIMETypes {
+		if allowed {
+			types = append(types, t)
+		}
+	}
+	sort.Strings(types)
+	return strings.Join(types, ", ")
+}
+
 var (
 	webpMagicRIFF = []byte("RIFF")
 	webpMagicWEBP = []byte("WEBP")
@@ -2783,7 +2795,7 @@ func (api *API) postChatFile(rw http.ResponseWriter, r *http.Request) {
 	if allowed, ok := allowedChatFileMIMETypes[contentType]; !ok || !allowed {
 		httpapi.Write(ctx, rw, http.StatusBadRequest, codersdk.Response{
 			Message: "Unsupported file type.",
-			Detail:  "Allowed types: image/png, image/jpeg, image/gif, image/webp, text/plain.",
+			Detail:  fmt.Sprintf("Allowed types: %s.", allowedChatFileMIMETypesStr()),
 		})
 		return
 	}
@@ -2811,7 +2823,7 @@ func (api *API) postChatFile(rw http.ResponseWriter, r *http.Request) {
 	if allowed, ok := allowedChatFileMIMETypes[detected]; !ok || !allowed {
 		httpapi.Write(ctx, rw, http.StatusBadRequest, codersdk.Response{
 			Message: "Unsupported file type.",
-			Detail:  "Allowed types: image/png, image/jpeg, image/gif, image/webp, text/plain.",
+			Detail:  fmt.Sprintf("Allowed types: %s.", allowedChatFileMIMETypesStr()),
 		})
 		return
 	}

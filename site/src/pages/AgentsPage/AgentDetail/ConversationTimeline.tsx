@@ -114,6 +114,8 @@ const SmoothedResponse: FC<{
 	return <Response urlTransform={urlTransform}>{visibleText}</Response>;
 };
 
+// Roughly 1-2 lines of typical code at normal terminal width.
+// Short enough to fit in the button without excessive wrapping.
 const TEXT_ATTACHMENT_PREVIEW_LENGTH = 150;
 
 const fetchTextAttachmentContent = async (
@@ -137,10 +139,10 @@ const formatTextAttachmentPreview = (content: string | null): string => {
 	return normalized.slice(0, TEXT_ATTACHMENT_PREVIEW_LENGTH);
 };
 
-const TextAttachmentButton = memo<{
+const TextAttachmentButton: FC<{
 	fileId: string;
 	onPreview?: (content: string) => void;
-}>(({ fileId, onPreview }) => {
+}> = ({ fileId, onPreview }) => {
 	const [content, setContent] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -183,8 +185,7 @@ const TextAttachmentButton = memo<{
 			</span>
 		</button>
 	);
-});
-TextAttachmentButton.displayName = "TextAttachmentButton";
+};
 
 type RenderBlockListResult = {
 	elements: ReactNode[];

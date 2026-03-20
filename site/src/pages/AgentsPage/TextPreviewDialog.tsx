@@ -3,7 +3,6 @@ import type { FC } from "react";
 
 interface TextPreviewDialogProps {
 	content: string;
-	fileName?: string;
 	onClose: () => void;
 }
 

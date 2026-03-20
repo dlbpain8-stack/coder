@@ -117,13 +117,18 @@ export function useFileAttachments(
 			}
 			for (const file of files) {
 				if (file.type === "text/plain") {
-					void file.text().then((content) => {
-						setTextContents((prev) => {
-							const next = new Map(prev);
-							next.set(file, content);
-							return next;
+					void file
+						.text()
+						.then((content) => {
+							setTextContents((prev) => {
+								const next = new Map(prev);
+								next.set(file, content);
+								return next;
+							});
+						})
+						.catch((err) => {
+							console.error("Failed to read text file content:", err);
 						});
-					});
 				}
 			}
 		},
