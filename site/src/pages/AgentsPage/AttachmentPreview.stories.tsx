@@ -122,11 +122,7 @@ export const NonImageFile: Story = {
 
 export const TextAttachment: Story = {
 	args: (() => {
-		const file = createMockFile(
-			"pasted-text-2025-01-15.txt",
-			"text/plain",
-			2048,
-		);
+		const file = createMockFile("clipboard.txt", "text/plain", 2048);
 		return {
 			attachments: [file],
 			uploadStates: new Map<File, UploadState>([
@@ -146,11 +142,7 @@ export const TextAttachment: Story = {
 export const MixedImageAndText: Story = {
 	args: (() => {
 		const imageFile = createMockFile("photo.png", "image/png");
-		const textFile = createMockFile(
-			"pasted-text-2025-01-15.txt",
-			"text/plain",
-			2048,
-		);
+		const textFile = createMockFile("clipboard.txt", "text/plain", 2048);
 		return {
 			attachments: [imageFile, textFile],
 			uploadStates: new Map<File, UploadState>([
@@ -170,11 +162,7 @@ export const MixedImageAndText: Story = {
 
 export const TextAttachmentUploading: Story = {
 	args: (() => {
-		const file = createMockFile(
-			"pasted-text-2025-01-15.txt",
-			"text/plain",
-			2048,
-		);
+		const file = createMockFile("clipboard.txt", "text/plain", 2048);
 		return {
 			attachments: [file],
 			uploadStates: new Map<File, UploadState>([

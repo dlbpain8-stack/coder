@@ -23,7 +23,7 @@ import {
 	Fragment,
 	memo,
 	type ReactNode,
-	useCallback,
+	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -93,7 +93,7 @@ type RenderBlockListParams = {
 	subagentTitles?: Map<string, string>;
 	subagentStatusOverrides?: Map<string, TypesGen.ChatStatus>;
 	onImageClick?: (src: string) => void;
-	onTextFileClick?: (fileId: string) => void;
+	onTextFileClick?: (content: string) => void;
 	urlTransform?: UrlTransform;
 };
 
@@ -113,6 +113,78 @@ const SmoothedResponse: FC<{
 	});
 	return <Response urlTransform={urlTransform}>{visibleText}</Response>;
 };
+
+const TEXT_ATTACHMENT_PREVIEW_LENGTH = 150;
+
+const fetchTextAttachmentContent = async (
+	fileId: string,
+	signal?: AbortSignal,
+): Promise<string> => {
+	const response = await fetch(`/api/experimental/chats/files/${fileId}`, {
+		signal,
+	});
+	if (!response.ok) {
+		throw new Error("Failed to fetch file");
+	}
+	return response.text();
+};
+
+const formatTextAttachmentPreview = (content: string | null): string => {
+	const normalized = content?.replace(/\s+/g, " ").trim() ?? "";
+	if (normalized.length === 0) {
+		return "Pasted text";
+	}
+	return normalized.slice(0, TEXT_ATTACHMENT_PREVIEW_LENGTH);
+};
+
+const TextAttachmentButton = memo<{
+	fileId: string;
+	onPreview?: (content: string) => void;
+}>(({ fileId, onPreview }) => {
+	const [content, setContent] = useState<string | null>(null);
+
+	useEffect(() => {
+		const controller = new AbortController();
+		void fetchTextAttachmentContent(fileId, controller.signal)
+			.then(setContent)
+			.catch((err) => {
+				if (err instanceof DOMException && err.name === "AbortError") {
+					return;
+				}
+				console.error("Failed to load text attachment preview:", err);
+			});
+		return () => controller.abort();
+	}, [fileId]);
+
+	return (
+		<button
+			type="button"
+			aria-label="View text attachment"
+			className="inline-flex max-w-sm items-start gap-2 rounded-md bg-surface-tertiary px-3 py-2 text-left transition-colors hover:bg-surface-quaternary"
+			onClick={async (e) => {
+				e.stopPropagation();
+				if (content !== null) {
+					onPreview?.(content);
+					return;
+				}
+
+				try {
+					const fetchedContent = await fetchTextAttachmentContent(fileId);
+					setContent(fetchedContent);
+					onPreview?.(fetchedContent);
+				} catch (err) {
+					console.error("Failed to load text attachment:", err);
+				}
+			}}
+		>
+			<FileTextIcon className="mt-0.5 size-icon-sm shrink-0" />
+			<span className="line-clamp-2 min-w-0 font-mono text-xs text-content-secondary">
+				{formatTextAttachmentPreview(content)}
+			</span>
+		</button>
+	);
+});
+TextAttachmentButton.displayName = "TextAttachmentButton";
 
 type RenderBlockListResult = {
 	elements: ReactNode[];
@@ -235,19 +307,11 @@ function renderBlockList({
 					}
 					if (block.media_type === "text/plain" && block.file_id) {
 						return (
-							<button
+							<TextAttachmentButton
 								key={`${keyPrefix}-file-${index}`}
-								type="button"
-								aria-label="View text attachment"
-								className="inline-flex items-center gap-1.5 rounded-md border border-border-default bg-surface-secondary px-3 py-1.5 text-sm text-content-secondary transition-colors hover:bg-surface-tertiary"
-								onClick={(e) => {
-									e.stopPropagation();
-									onTextFileClick?.(block.file_id!);
-								}}
-							>
-								<FileTextIcon className="size-icon-sm" />
-								<span>Pasted text</span>
-							</button>
+								fileId={block.file_id}
+								onPreview={onTextFileClick}
+							/>
 						);
 					}
 					return null;
@@ -296,24 +360,7 @@ const ChatMessageItem = memo<{
 		const isUser = message.role === "user";
 		const isSavingMessage = savingMessageId === message.id;
 		const [previewImage, setPreviewImage] = useState<string | null>(null);
-		const [previewText, setPreviewText] = useState<{
-			content: string;
-			fileName: string;
-		} | null>(null);
-		const handleTextFileClick = useCallback(async (fileId: string) => {
-			try {
-				const response = await fetch(`/api/experimental/chats/files/${fileId}`);
-				if (!response.ok) throw new Error("Failed to fetch file");
-				const text = await response.text();
-				const fileName =
-					response.headers
-						.get("content-disposition")
-						?.match(/filename="?([^"]+)"?/i)?.[1] || "Pasted text";
-				setPreviewText({ content: text, fileName });
-			} catch (err) {
-				console.error("Failed to load text attachment:", err);
-			}
-		}, []);
+		const [previewText, setPreviewText] = useState<string | null>(null);
 		const toolByID = new Map(parsed.tools.map((tool) => [tool.id, tool]));
 
 		if (
@@ -354,6 +401,9 @@ const ChatMessageItem = memo<{
 				)
 			: [];
 
+		const hasUserTextContent =
+			userInlineContent.length > 0 || Boolean(parsed.markdown?.trim());
+
 		const conversationItemProps: { role: "user" | "assistant" } = {
 			role: isUser ? "user" : "assistant",
 		};
@@ -362,7 +412,7 @@ const ChatMessageItem = memo<{
 			toolByID,
 			keyPrefix: String(message.id),
 			onImageClick: setPreviewImage,
-			onTextFileClick: handleTextFileClick,
+			onTextFileClick: (content) => setPreviewText(content),
 			urlTransform,
 		});
 		const remainingTools = parsed.tools.filter(
@@ -394,63 +444,69 @@ const ChatMessageItem = memo<{
 								}
 							>
 								<div className="flex flex-col gap-1.5">
-									<div className="flex items-start gap-2">
-										<span className="min-w-0 flex-1">
-											{userInlineContent.length > 0
-												? userInlineContent.map((block, i) =>
-														block.type === "response" ? (
-															<Fragment key={i}>{block.text}</Fragment>
-														) : (
-															<FileReferenceChip
-																key={i}
-																fileName={block.file_name}
-																startLine={block.start_line}
-																endLine={block.end_line}
-																className="mx-1"
-															/>
-														),
-													)
-												: parsed.markdown || ""}
-										</span>
-										{isSavingMessage && (
-											<Spinner
-												className="mt-0.5 h-3.5 w-3.5 shrink-0 text-content-secondary"
-												aria-label="Saving message edit"
-												loading
-											/>
-										)}
-										{onEditUserMessage && !isSavingMessage && (
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<button
-														type="button"
-														className="mt-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-content-secondary opacity-0 transition-opacity hover:bg-surface-tertiary hover:text-content-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-content-link group-hover/msg:opacity-100"
-														aria-label="Edit message"
-														onClick={() => {
-															const fileBlocks = parsed.blocks.filter(
-																(
-																	b,
-																): b is Extract<
-																	RenderBlock,
-																	{ type: "file" }
-																> =>
-																	b.type === "file" &&
-																	b.media_type.startsWith("image/"),
-															);
-															onEditUserMessage(
-																message.id,
-																parsed.markdown || "",
-																fileBlocks.length > 0 ? fileBlocks : undefined,
-															);
-														}}
-													>
-														<PencilIcon className="size-3.5" />
-													</button>
-												</TooltipTrigger>
-												<TooltipContent side="top">Edit message</TooltipContent>
-											</Tooltip>
-										)}
-									</div>
+									{hasUserTextContent && (
+										<div className="flex items-start gap-2">
+											<span className="min-w-0 flex-1">
+												{userInlineContent.length > 0
+													? userInlineContent.map((block, i) =>
+															block.type === "response" ? (
+																<Fragment key={i}>{block.text}</Fragment>
+															) : (
+																<FileReferenceChip
+																	key={i}
+																	fileName={block.file_name}
+																	startLine={block.start_line}
+																	endLine={block.end_line}
+																	className="mx-1"
+																/>
+															),
+														)
+													: parsed.markdown || ""}
+											</span>
+											{isSavingMessage && (
+												<Spinner
+													className="mt-0.5 h-3.5 w-3.5 shrink-0 text-content-secondary"
+													aria-label="Saving message edit"
+													loading
+												/>
+											)}
+											{onEditUserMessage && !isSavingMessage && (
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<button
+															type="button"
+															className="mt-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent p-0 text-content-secondary opacity-0 transition-opacity hover:bg-surface-tertiary hover:text-content-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-content-link group-hover/msg:opacity-100"
+															aria-label="Edit message"
+															onClick={() => {
+																const fileBlocks = parsed.blocks.filter(
+																	(
+																		b,
+																	): b is Extract<
+																		RenderBlock,
+																		{ type: "file" }
+																	> =>
+																		b.type === "file" &&
+																		b.media_type.startsWith("image/"),
+																);
+																onEditUserMessage(
+																	message.id,
+																	parsed.markdown || "",
+																	fileBlocks.length > 0
+																		? fileBlocks
+																		: undefined,
+																);
+															}}
+														>
+															<PencilIcon className="size-3.5" />
+														</button>
+													</TooltipTrigger>
+													<TooltipContent side="top">
+														Edit message
+													</TooltipContent>
+												</Tooltip>
+											)}
+										</div>
+									)}
 									{(() => {
 										const fileBlocks = parsed.blocks.filter(
 											(b): b is Extract<RenderBlock, { type: "file" }> =>
@@ -465,19 +521,11 @@ const ChatMessageItem = memo<{
 														block.file_id
 													) {
 														return (
-															<button
+															<TextAttachmentButton
 																key={`user-file-${i}`}
-																type="button"
-																aria-label="View text attachment"
-																className="inline-flex items-center gap-1.5 rounded-md border border-border-default bg-surface-tertiary px-3 py-1.5 text-sm text-content-secondary transition-colors hover:bg-surface-quaternary"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	void handleTextFileClick(block.file_id!);
-																}}
-															>
-																<FileTextIcon className="size-icon-sm" />
-																<span>Pasted text</span>
-															</button>
+																fileId={block.file_id}
+																onPreview={(content) => setPreviewText(content)}
+															/>
 														);
 													}
 													if (!block.media_type.startsWith("image/"))
@@ -551,8 +599,7 @@ const ChatMessageItem = memo<{
 				)}
 				{previewText && (
 					<TextPreviewDialog
-						content={previewText.content}
-						fileName={previewText.fileName}
+						content={previewText}
 						onClose={() => setPreviewText(null)}
 					/>
 				)}

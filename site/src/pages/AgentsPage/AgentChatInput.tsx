@@ -300,14 +300,11 @@ export const AttachmentPreview = memo<{
 							) : file.type === "text/plain" && textContent ? (
 								<button
 									type="button"
-									className="flex h-16 w-28 flex-col items-start justify-start overflow-hidden rounded-md border border-border-default bg-surface-secondary p-2 text-left transition-colors hover:bg-surface-tertiary"
+									className="flex h-16 w-28 flex-col items-start justify-start overflow-hidden rounded-md bg-surface-tertiary p-2 text-left transition-colors hover:bg-surface-quaternary"
 									onClick={() => onTextPreview?.(textContent, file.name)}
 								>
-									<span className="mb-1 w-full truncate text-2xs font-medium text-content-secondary">
-										{file.name}
-									</span>
-									<span className="line-clamp-2 w-full font-mono text-2xs text-content-tertiary">
-										{textContent.slice(0, 100)}
+									<span className="line-clamp-3 w-full font-mono text-2xs text-content-secondary">
+										{textContent.slice(0, 150)}
 									</span>
 								</button>
 							) : (
@@ -393,10 +390,7 @@ export const AgentChatInput = memo<AgentChatInputProps>(
 	}) => {
 		const internalRef = useRef<ChatMessageInputRef>(null);
 		const [previewImage, setPreviewImage] = useState<string | null>(null);
-		const [previewText, setPreviewText] = useState<{
-			content: string;
-			fileName: string;
-		} | null>(null);
+		const [previewText, setPreviewText] = useState<string | null>(null);
 
 		const [hasFileReferences, setHasFileReferences] = useState(false);
 
@@ -698,9 +692,7 @@ export const AgentChatInput = memo<AgentChatInputProps>(
 							previewUrls={previewUrls}
 							onPreview={setPreviewImage}
 							textContents={textContents}
-							onTextPreview={(content, fileName) =>
-								setPreviewText({ content, fileName })
-							}
+							onTextPreview={(content) => setPreviewText(content)}
 						/>
 					)}
 					<ChatMessageInput
@@ -857,8 +849,7 @@ export const AgentChatInput = memo<AgentChatInputProps>(
 				)}
 				{previewText && (
 					<TextPreviewDialog
-						content={previewText.content}
-						fileName={previewText.fileName}
+						content={previewText}
 						onClose={() => setPreviewText(null)}
 					/>
 				)}

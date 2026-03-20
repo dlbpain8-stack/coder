@@ -13,7 +13,6 @@ export const Default: Story = {
 	args: {
 		content:
 			"This is some pasted text content.\nIt has multiple lines.\nAnd should be displayed in a readable format.",
-		fileName: "pasted-text-2025-01-15-10-30-00.txt",
 		onClose: () => {},
 	},
 };
@@ -25,7 +24,6 @@ export const LongContent: Story = {
 				"This is a line of pasted text that demonstrates how the dialog handles very long content.",
 			)
 			.join("\n"),
-		fileName: "pasted-text-2025-01-15-10-30-00.txt",
 		onClose: () => {},
 	},
 };

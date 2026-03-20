@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type * as TypesGen from "api/typesGenerated";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, within } from "storybook/test";
 import { ConversationTimeline } from "./ConversationTimeline";
 import { parseMessagesWithMergedTools } from "./messageParsing";
 
@@ -15,6 +15,36 @@ const baseMessage = {
 	chat_id: "story-chat",
 	created_at: "2026-03-10T00:00:00.000Z",
 } as const;
+
+const TEXT_ATTACHMENT_RESPONSES = new Map<string, string>([
+	[
+		"storybook-test-text",
+		"Quarterly revenue increased 18% year over year after the new pricing rollout stabilized customer expansion.",
+	],
+	[
+		"storybook-text-only",
+		"Runbook note: restart the worker after updating the queue configuration to pick up the new concurrency limits.",
+	],
+]);
+
+const mockTextAttachmentFetch = () => {
+	spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+		const url =
+			typeof input === "string"
+				? input
+				: input instanceof URL
+					? input.toString()
+					: input.url;
+
+		for (const [fileId, content] of TEXT_ATTACHMENT_RESPONSES) {
+			if (url.endsWith(fileId)) {
+				return new Response(content, { status: 200 });
+			}
+		}
+
+		return new Response("Not found", { status: 404 });
+	});
+};
 
 const defaultArgs: Omit<
 	React.ComponentProps<typeof ConversationTimeline>,
@@ -39,6 +69,9 @@ const meta: Meta<typeof ConversationTimeline> = {
 			</div>
 		),
 	],
+	beforeEach: () => {
+		mockTextAttachmentFetch();
+	},
 };
 export default meta;
 type Story = StoryObj<typeof ConversationTimeline>;
@@ -175,6 +208,35 @@ export const UserMessageWithTextAttachment: Story = {
 			name: "View text attachment",
 		});
 		expect(textButton).toBeInTheDocument();
+		expect(
+			await canvas.findByText(/Quarterly revenue increased 18%/i),
+		).toBeInTheDocument();
+	},
+};
+
+export const UserMessageWithTextAttachmentOnly: Story = {
+	args: {
+		...defaultArgs,
+		parsedMessages: parseMessagesWithMergedTools([
+			{
+				...baseMessage,
+				id: 1,
+				role: "user",
+				content: [
+					{
+						type: "file",
+						file_id: "storybook-text-only",
+						media_type: "text/plain",
+					},
+				],
+			},
+		]),
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		expect(
+			await canvas.findByText(/Runbook note: restart the worker/i),
+		).toBeInTheDocument();
 	},
 };
 
