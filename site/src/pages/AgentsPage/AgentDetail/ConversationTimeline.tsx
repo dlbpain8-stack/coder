@@ -1012,23 +1012,17 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 		}
 	}
 
-		// Identify the last user message to determine the current turn.
-		// During streaming with tool calls, interior messages from the
-		// current turn (tool results, intermediate assistants) are hidden
-		// behind the live WorkingBlock.
-		const lastUserMsgIndex = (() => {
-			for (let i = parsedMessages.length - 1; i >= 0; i--) {
-				if (parsedMessages[i].message.role === "user") return i;
-			}
-			return -1;
-		})();
-
-		// Track whether we've seen the first assistant message in the
-		// current turn so we can distinguish "initial" from "interior."
-		let seenFirstAssistantInCurrentTurn = false;
-
-		return (
-			<div className="mx-auto w-full max-w-3xl py-6">
+	// Identify the last user message to determine the current turn.
+	// During streaming with tool calls, interior messages from the
+	// current turn (tool results, intermediate assistants) are hidden
+	// behind the live WorkingBlock.
+	const lastUserMsgIndex = (() => {
+		for (let i = parsedMessages.length - 1; i >= 0; i--) {
+			if (parsedMessages[i].message.role === "user") return i;
+		}
+		return -1;
+	})();
+			return (			<div className="mx-auto w-full max-w-3xl py-6">
 				{isEmpty && !hasStreamOutput ? (
 					<div className="py-12 text-center text-content-secondary">
 						<p className="text-sm">Start a conversation with your agent.</p>
@@ -1036,44 +1030,26 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 				) : (
 					<div className="flex flex-col gap-3">
 							{parsedMessages.map(({ message, parsed }, idx) => {
-								const workingBlock = workingBlockAfterMessage.get(
-									message.id,
-								);
-
-								// Skip messages that fall inside a working block's
-								// range (interior tool results, intermediate
-								// assistant messages).
-								if (hiddenByWorkingBlock.has(message.id)) {
-									return null;
-								}
-
-								// During streaming with tool calls, skip interior
-								// messages from the current turn (tool results,
-								// intermediate assistant messages). The first
-								// assistant message is kept (with tool blocks hidden)
-								// so its initial text/reasoning is visible.
-								const isInCurrentTurn = idx > lastUserMsgIndex;
-								if (streamHasToolCalls && isInCurrentTurn && message.role !== "user") {
-									if (seenFirstAssistantInCurrentTurn) {
-										// Skip interior messages — they're behind
-										// the live WorkingBlock.
+									// During live streaming with tool calls, skip ALL non-user
+									// messages in the current turn. The stream already showed
+									// initial text; durable messages would duplicate it. The
+									// live WorkingBlock at the bottom represents all tool work.
+									const isInCurrentTurn = idx > lastUserMsgIndex;
+									if (streamHasToolCalls && isInCurrentTurn && message.role !== "user") {
 										return null;
 									}
-									seenFirstAssistantInCurrentTurn = true;
-								}
 
-								// Suppress tool blocks on the first assistant message
-								// when it precedes a working block (REST) or during
-								// live streaming with tool calls.
-								const shouldHideTools =
-									!!workingBlock ||
-									(streamHasToolCalls && isInCurrentTurn && message.role === "assistant");
+									// Skip messages inside a working block range (REST or synthetic).
+									if (hiddenByWorkingBlock.has(message.id)) {
+										return null;
+									}
 
-								const isActive =
-									workingBlock && chatStatus
-										? ["running", "pending"].includes(chatStatus)
-										: false;
-								return (
+									const workingBlock = workingBlockAfterMessage.get(message.id);
+									const shouldHideTools = !!workingBlock;
+									const isActive =
+										workingBlock && chatStatus
+											? ["running", "pending"].includes(chatStatus)
+											: false;								return (
 									<Fragment key={message.id}>
 										{message.role === "user" ? (
 											<StickyUserMessage

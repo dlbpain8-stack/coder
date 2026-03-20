@@ -1,4 +1,7 @@
 import { type FC, memo, useEffect, useState } from "react";
+import { ConversationItem } from "./conversation";
+import { Message, MessageContent } from "./message";
+import { Response } from "./response";
 import { Shimmer } from "./shimmer";
 
 interface WorkingBlockProps {
@@ -17,6 +20,11 @@ function formatElapsed(ms: number): string {
 	return `${minutes}m ${seconds}s`;
 }
 
+/**
+ * WorkingBlock renders a "Working... 4m 36s" shimmer indicator (active)
+ * or a static "Worked for 4m 36s" label (complete). Styled identically
+ * to the "Thinking..." placeholder used by StreamingOutput.
+ */
 export const WorkingBlock: FC<WorkingBlockProps> = memo(
 	function WorkingBlock({ startedAt, endedAt, isActive }) {
 		const [elapsed, setElapsed] = useState(() => {
@@ -34,22 +42,37 @@ export const WorkingBlock: FC<WorkingBlockProps> = memo(
 			return () => clearInterval(interval);
 		}, [isActive, startedAt]);
 
-		if (isActive) {
-			return (
-				<div className="flex items-center gap-2 py-2 px-3">
-					<Shimmer as="p" className="text-sm text-content-secondary">
-						{`Working... ${formatElapsed(elapsed)}`}
-					</Shimmer>
-				</div>
-			);
-		}
+		const label = isActive
+			? `Working... ${formatElapsed(elapsed)}`
+			: `Worked for ${formatElapsed(elapsed)}`;
 
 		return (
-			<div className="flex items-center gap-2 py-2 px-3">
-				<p className="text-sm text-content-secondary">
-					{`Worked for ${formatElapsed(elapsed)}`}
-				</p>
-			</div>
+			<ConversationItem role="assistant">
+				<Message className="w-full">
+					<MessageContent className="whitespace-normal">
+						<div className="relative">
+							{/* Invisible Response for consistent line-height sizing. */}
+							<Response aria-hidden className="invisible">
+								{label}
+							</Response>
+							<div className="pointer-events-none absolute inset-0 flex items-baseline gap-2">
+								{isActive ? (
+									<Shimmer
+										as="div"
+										className="text-[13px] leading-relaxed"
+									>
+										{label}
+									</Shimmer>
+								) : (
+									<span className="text-[13px] leading-relaxed text-content-secondary">
+										{label}
+									</span>
+								)}
+							</div>
+						</div>
+					</MessageContent>
+				</Message>
+			</ConversationItem>
 		);
 	},
 );
