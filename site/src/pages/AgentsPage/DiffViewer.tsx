@@ -495,18 +495,18 @@ const LazyFileDiff = memo<{
 	fileDiff: FileDiffMetadata;
 	options: ComponentProps<typeof FileDiff>["options"];
 	collapsed?: boolean;
+	onToggleCollapsed?: () => void;
 	lineAnnotations?: DiffLineAnnotation<string>[];
 	renderAnnotation?: (annotation: DiffLineAnnotation<string>) => ReactNode;
-	renderHeaderPrefix?: ComponentProps<typeof FileDiff>["renderHeaderPrefix"];
 	selectedLines?: SelectedLineRange | null;
 }>(
 	({
 		fileDiff,
 		options,
 		collapsed,
+		onToggleCollapsed,
 		lineAnnotations,
 		renderAnnotation: renderAnnotationProp,
-		renderHeaderPrefix: renderHeaderPrefixProp,
 		selectedLines,
 	}) => {
 		const placeholderRef = useRef<HTMLDivElement>(null);
@@ -538,6 +538,19 @@ const LazyFileDiff = memo<{
 			[options, collapsed],
 		);
 
+		const headerPrefix = useMemo(
+			() =>
+				onToggleCollapsed
+					? () => (
+							<CollapseChevron
+								collapsed={!!collapsed}
+								onToggle={onToggleCollapsed}
+							/>
+						)
+					: undefined,
+			[collapsed, onToggleCollapsed],
+		);
+
 		if (!visible) {
 			return (
 				<div
@@ -560,7 +573,7 @@ const LazyFileDiff = memo<{
 				style={DIFFS_FONT_STYLE}
 				lineAnnotations={lineAnnotations}
 				renderAnnotation={renderAnnotationProp}
-				renderHeaderPrefix={renderHeaderPrefixProp}
+				renderHeaderPrefix={headerPrefix}
 				selectedLines={selectedLines}
 			/>
 		);
@@ -570,8 +583,8 @@ const LazyFileDiff = memo<{
 			prev.fileDiff !== next.fileDiff ||
 			prev.options !== next.options ||
 			prev.collapsed !== next.collapsed ||
+			prev.onToggleCollapsed !== next.onToggleCollapsed ||
 			prev.lineAnnotations !== next.lineAnnotations ||
-			prev.renderHeaderPrefix !== next.renderHeaderPrefix ||
 			prev.selectedLines !== next.selectedLines
 		) {
 			return false;
@@ -759,24 +772,6 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 				),
 		);
 	}, [sortedFiles, getSelectedLines]);
-
-	// Per-file render callbacks for the collapse chevron injected
-	// into each @pierre/diffs file header via renderHeaderPrefix.
-	const perFileHeaderPrefix = useMemo(
-		() =>
-			new Map(
-				sortedFiles.map((f) => {
-					const cb = () => (
-						<CollapseChevron
-							collapsed={collapsedFiles.has(f.name)}
-							onToggle={() => toggleFileCollapsed(f.name)}
-						/>
-					);
-					return [f.name, cb] as const;
-				}),
-			),
-		[sortedFiles, collapsedFiles, toggleFileCollapsed],
-	);
 
 	// ---------------------------------------------------------------
 	// Container width measurement via ResizeObserver so we can decide
@@ -1049,11 +1044,11 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 												perFileOptions?.get(fileDiff.name) ?? fileOptions
 											}
 											collapsed={collapsedFiles.has(fileDiff.name)}
+											onToggleCollapsed={() =>
+												toggleFileCollapsed(fileDiff.name)
+											}
 											lineAnnotations={perFileAnnotations?.get(fileDiff.name)}
 											renderAnnotation={renderAnnotation}
-											renderHeaderPrefix={perFileHeaderPrefix.get(
-												fileDiff.name,
-											)}
 											selectedLines={
 												perFileSelectedLines?.get(fileDiff.name) ?? null
 											}
