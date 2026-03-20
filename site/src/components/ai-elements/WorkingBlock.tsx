@@ -3,7 +3,6 @@ import { type FC, type ReactNode, memo, useEffect, useState } from "react";
 import { cn } from "utils/cn";
 import { ConversationItem } from "./conversation";
 import { Message, MessageContent } from "./message";
-import { Response } from "./response";
 import { Shimmer } from "./shimmer";
 
 interface WorkingBlockProps {
@@ -31,9 +30,9 @@ function formatElapsed(ms: number): string {
 }
 
 /**
- * WorkingBlock renders a "Working... 4m 36s" shimmer indicator (active)
- * or a clickable "Worked for 4m 36s" disclosure (complete) that can
- * expand to reveal collapsed tool calls.
+ * WorkingBlock renders a clickable "Working... 4m 36s" shimmer
+ * indicator (active) or "Worked for 4m 36s" label (complete)
+ * with a chevron disclosure that expands to reveal tool calls.
  */
 export const WorkingBlock: FC<WorkingBlockProps> = memo(
 	function WorkingBlock({ startedAt, endedAt, isActive, onExpand, children }) {
@@ -59,13 +58,9 @@ export const WorkingBlock: FC<WorkingBlockProps> = memo(
 			? `Working... ${formatElapsed(elapsed)}`
 			: `Worked for ${formatElapsed(elapsed)}`;
 
-		const canExpand = !isActive;
-
 		const handleToggle = async () => {
 			const next = !expanded;
 			setExpanded(next);
-			// Lazy-load content on first expand if onExpand is provided
-			// and we don't already have children or loaded content.
 			if (next && !loadedContent && !children && onExpand) {
 				setLoading(true);
 				try {
@@ -84,41 +79,34 @@ export const WorkingBlock: FC<WorkingBlockProps> = memo(
 				<Message className="w-full">
 					<MessageContent className="whitespace-normal">
 						<div>
-							{canExpand ? (
-								<button
-									type="button"
-									aria-expanded={expanded}
-									onClick={handleToggle}
-									className={cn(
-										"border-0 bg-transparent p-0 m-0 font-[inherit] text-[inherit] text-left",
-										"flex w-full items-center gap-2 cursor-pointer",
-									)}
-								>
+							<button
+								type="button"
+								aria-expanded={expanded}
+								onClick={handleToggle}
+								className={cn(
+									"border-0 bg-transparent p-0 m-0 font-[inherit] text-[inherit] text-left",
+									"flex w-full items-center gap-2 cursor-pointer",
+								)}
+							>
+								{isActive ? (
+									<Shimmer
+										as="span"
+										className="text-[13px] leading-relaxed"
+									>
+										{label}
+									</Shimmer>
+								) : (
 									<span className="text-[13px] leading-relaxed text-content-secondary">
 										{label}
 									</span>
-									<ChevronDownIcon
-										className={cn(
-											"h-3 w-3 shrink-0 text-content-secondary transition-transform",
-											expanded ? "rotate-0" : "-rotate-90",
-										)}
-									/>
-								</button>
-							) : (
-								<div className="relative">
-									<Response aria-hidden className="invisible">
-										{label}
-									</Response>
-									<div className="pointer-events-none absolute inset-0 flex items-baseline gap-2">
-										<Shimmer
-											as="div"
-											className="text-[13px] leading-relaxed"
-										>
-											{label}
-										</Shimmer>
-									</div>
-								</div>
-							)}
+								)}
+								<ChevronDownIcon
+									className={cn(
+										"h-3 w-3 shrink-0 text-content-secondary transition-transform",
+										expanded ? "rotate-0" : "-rotate-90",
+									)}
+								/>
+							</button>
 							{expanded && loading && (
 								<div className="mt-3 text-xs text-content-secondary">
 									Loading...

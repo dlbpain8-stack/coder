@@ -1,7 +1,7 @@
 import type * as TypesGen from "api/typesGenerated";
 import type { ModelSelectorOption } from "components/ai-elements";
 import { useDashboard } from "modules/dashboard/useDashboard";
-import { type FC, useEffect, useMemo } from "react";
+import { type FC, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import type { UrlTransform } from "streamdown";
 import {
@@ -72,16 +72,24 @@ export const AgentDetailTimeline: FC<AgentDetailTimelineProps> = ({
 	const streamState = useChatSelector(store, selectStreamState);
 	const chatStatus = useChatSelector(store, selectChatStatus);
 
-	// Detect whether the current stream has entered the "working" phase
-	// (i.e., at least one tool call has been seen in the stream).
-	// Only active when collapsed-tool-calls mode is enabled.
-	const streamHasToolCalls = useMemo(
-		() =>
-			collapsedToolCalls &&
-			streamState !== null &&
-			Object.keys(streamState.toolCalls).length > 0,
-		[streamState, collapsedToolCalls],
-	);
+	// Sticky flag: once the stream enters the "working" phase (any
+	// tool call seen), it stays true until the turn ends (status
+	// leaves running/pending). This prevents flicker between LLM
+	// steps when clearStreamState() briefly nulls streamState.
+	const streamHasToolCallsRef = useRef(false);
+	const currentHasTools =
+		collapsedToolCalls &&
+		streamState !== null &&
+		Object.keys(streamState.toolCalls).length > 0;
+	if (currentHasTools) {
+		streamHasToolCallsRef.current = true;
+	}
+	// Clear the latch when the turn ends.
+	const isRunning = chatStatus === "running" || chatStatus === "pending";
+	if (!isRunning) {
+		streamHasToolCallsRef.current = false;
+	}
+	const streamHasToolCalls = streamHasToolCallsRef.current;
 	const streamError = useChatSelector(store, selectStreamError);
 	const subagentStatusOverrides = useChatSelector(
 		store,
