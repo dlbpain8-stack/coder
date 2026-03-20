@@ -18,15 +18,11 @@ type AlertStatus = Extract<
 const StatusPlaceholder: FC<{
 	text: string;
 	shimmer?: boolean;
-	attempt?: number;
-}> = ({ text, shimmer = false, attempt }) => {
-	const placeholderText =
-		attempt !== undefined ? `${text} attempt ${attempt}` : text;
-
+}> = ({ text, shimmer = false }) => {
 	return (
 		<div className="relative">
 			<Response aria-hidden className="invisible">
-				{placeholderText}
+				{text}
 			</Response>
 			<div className="pointer-events-none absolute inset-0 flex items-baseline gap-2">
 				{shimmer ? (
@@ -36,11 +32,6 @@ const StatusPlaceholder: FC<{
 				) : (
 					<span className="text-[13px] leading-relaxed text-content-secondary">
 						{text}
-					</span>
-				)}
-				{attempt !== undefined && (
-					<span className="text-[11px] text-content-secondary">
-						attempt {attempt}
 					</span>
 				)}
 			</div>
@@ -173,11 +164,7 @@ export const ChatStatusCallout: FC<{ status: LiveStatusModel }> = ({
 			return (
 				<>
 					<StatusAlert status={status} />
-					<StatusPlaceholder
-						text={THINKING_TEXT}
-						shimmer
-						attempt={status.attempt}
-					/>
+					<StatusPlaceholder text={THINKING_TEXT} shimmer />
 				</>
 			);
 		case "failed":
