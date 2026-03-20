@@ -287,21 +287,22 @@ const AgentsPage: FC = () => {
 							?.created_at,
 				);
 				if (action === "proceed") {
+					// Snapshot the active chat's root_chat_id now while
+					// the cache is guaranteed populated. By the time
+					// onSettled fires the WebSocket handler may have
+					// already evicted it.
+					const activeRootChatId = readInfiniteChatsCache(queryClient)?.find(
+						(c) => c.id === activeChatIDRef.current,
+					)?.root_chat_id;
 					archiveAndDeleteMutation.mutate(
 						{ chatId, workspaceId },
 						{
 							onSettled: () => {
-								const activeChatId = activeChatIDRef.current;
-								const activeChat = activeChatId
-									? queryClient.getQueryData<TypesGen.Chat>(
-											chatKey(activeChatId),
-										)
-									: undefined;
 								if (
 									shouldNavigateAfterArchive(
-										activeChatId,
+										activeChatIDRef.current,
 										chatId,
-										activeChat?.root_chat_id,
+										activeRootChatId,
 									)
 								) {
 									navigate("/agents");
@@ -320,19 +321,20 @@ const AgentsPage: FC = () => {
 	);
 	const handleConfirmArchiveAndDelete = useCallback(() => {
 		if (pendingArchiveAndDelete && !isArchiving) {
+			const { chatId: archivedChatId } = pendingArchiveAndDelete;
+			// Snapshot root_chat_id eagerly — same rationale as
+			// the other call site above.
+			const activeRootChatId = readInfiniteChatsCache(queryClient)?.find(
+				(c) => c.id === activeChatIDRef.current,
+			)?.root_chat_id;
 			archiveAndDeleteMutation.mutate(pendingArchiveAndDelete, {
 				onSettled: () => {
-					const { chatId: archivedChatId } = pendingArchiveAndDelete!;
 					setPendingArchiveAndDelete(null);
-					const activeChatId = activeChatIDRef.current;
-					const activeChat = activeChatId
-						? queryClient.getQueryData<TypesGen.Chat>(chatKey(activeChatId))
-						: undefined;
 					if (
 						shouldNavigateAfterArchive(
-							activeChatId,
+							activeChatIDRef.current,
 							archivedChatId,
-							activeChat?.root_chat_id,
+							activeRootChatId,
 						)
 					) {
 						navigate("/agents");
