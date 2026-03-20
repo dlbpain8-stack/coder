@@ -70,8 +70,14 @@ const DisableFormattingPlugin: FC = memo(function DisableFormattingPlugin() {
 // Intercepts paste events and inserts clipboard content as plain text,
 // stripping any rich-text formatting. Image files and large pasted text
 // are forwarded to the parent via the onFilePaste callback instead.
-// Lexical dispatches PASTE_COMMAND from both native paste events and
-// beforeinput-based plain-text paste shortcuts such as Cmd/Ctrl+Shift+V.
+//
+// Lexical dispatches PASTE_COMMAND from both native ClipboardEvent paste
+// and beforeinput-based shortcuts (Cmd/Ctrl+Shift+V fires InputEvent
+// with inputType "insertFromPaste"). We fully handle ClipboardEvents
+// (sanitise + large-paste detection). For InputEvents we only intercept
+// large pastes that should become attachments — small text is left to
+// Lexical’s default paste flow so the editor stays in a consistent
+// reconciliation state.
 const PasteSanitizationPlugin: FC<{
 	onFilePaste?: (file: File) => void;
 }> = memo(function PasteSanitizationPlugin({ onFilePaste }) {
@@ -82,7 +88,27 @@ const PasteSanitizationPlugin: FC<{
 			PASTE_COMMAND,
 			(event: PasteCommandEvent | null) => {
 				if (!event) return false;
+
+				const isNativePaste = "clipboardData" in event;
 				const dataTransfer = getPasteDataTransfer(event);
+
+				// For beforeinput-based paste shortcuts (InputEvent),
+				// only intercept large pastes that should become
+				// attachments. Return false for everything else so
+				// Lexical handles normal text insertion.
+				if (!isNativePaste) {
+					if (onFilePaste) {
+						const text = getPastedPlainText(event, dataTransfer);
+						if (text && isLargePaste(text)) {
+							event.preventDefault();
+							onFilePaste(createPasteFile(text));
+							return true;
+						}
+					}
+					return false;
+				}
+
+				// Native paste event (ClipboardEvent) — full handling.
 
 				// Check for image files in the clipboard (e.g. pasted
 				// screenshots). Forward them to the parent via callback
