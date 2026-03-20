@@ -102,9 +102,37 @@ describe("shouldNavigateAfterArchive", () => {
 			archivedChatId: "abc-123",
 			expected: false,
 		},
-	])("$name → $expected", ({ activeChatId, archivedChatId, expected }) => {
-		expect(shouldNavigateAfterArchive(activeChatId, archivedChatId)).toBe(
-			expected,
-		);
-	});
+		{
+			name: "user viewing sub-agent of archived parent",
+			activeChatId: "sub-agent-1",
+			archivedChatId: "parent-abc",
+			activeRootChatId: "parent-abc",
+			expected: true,
+		},
+		{
+			name: "user viewing sub-agent of a different parent",
+			activeChatId: "sub-agent-1",
+			archivedChatId: "parent-abc",
+			activeRootChatId: "parent-other",
+			expected: false,
+		},
+		{
+			name: "root chat ID not available (cache cleared)",
+			activeChatId: "sub-agent-1",
+			archivedChatId: "parent-abc",
+			activeRootChatId: undefined,
+			expected: false,
+		},
+	])(
+		"$name → $expected",
+		({ activeChatId, archivedChatId, activeRootChatId, expected }) => {
+			expect(
+				shouldNavigateAfterArchive(
+					activeChatId,
+					archivedChatId,
+					activeRootChatId,
+				),
+			).toBe(expected);
+		},
+	);
 });

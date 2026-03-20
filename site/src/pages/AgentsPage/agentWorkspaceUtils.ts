@@ -14,16 +14,22 @@ export function isWorkspaceAutoCreated(
 
 /**
  * Returns whether the browser should navigate to /agents after an
- * archive-and-delete mutation settles. Navigation is only
- * appropriate when the user is still viewing the chat that was
- * archived; if they already navigated away the redirect would
- * be disruptive.
+ * archive-and-delete mutation settles. Navigation is appropriate
+ * when the user is still viewing the archived chat or one of its
+ * sub-agents; if they already navigated elsewhere the redirect
+ * would be disruptive.
  */
 export function shouldNavigateAfterArchive(
 	activeChatId: string | undefined,
 	archivedChatId: string,
+	activeRootChatId?: string | undefined,
 ): boolean {
-	return activeChatId === archivedChatId;
+	if (activeChatId === archivedChatId) return true;
+	// The active chat is a sub-agent rooted at the archived parent.
+	if (activeRootChatId != null && activeRootChatId === archivedChatId) {
+		return true;
+	}
+	return false;
 }
 
 /**

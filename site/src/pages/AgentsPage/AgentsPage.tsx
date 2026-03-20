@@ -291,8 +291,18 @@ const AgentsPage: FC = () => {
 						{ chatId, workspaceId },
 						{
 							onSettled: () => {
+								const activeChatId = activeChatIDRef.current;
+								const activeChat = activeChatId
+									? queryClient.getQueryData<TypesGen.Chat>(
+											chatKey(activeChatId),
+										)
+									: undefined;
 								if (
-									shouldNavigateAfterArchive(activeChatIDRef.current, chatId)
+									shouldNavigateAfterArchive(
+										activeChatId,
+										chatId,
+										activeChat?.root_chat_id,
+									)
 								) {
 									navigate("/agents");
 								}
@@ -312,11 +322,18 @@ const AgentsPage: FC = () => {
 		if (pendingArchiveAndDelete && !isArchiving) {
 			archiveAndDeleteMutation.mutate(pendingArchiveAndDelete, {
 				onSettled: () => {
-					const archivedChatId = pendingArchiveAndDelete?.chatId;
+					const { chatId: archivedChatId } = pendingArchiveAndDelete!;
 					setPendingArchiveAndDelete(null);
+					const activeChatId = activeChatIDRef.current;
+					const activeChat = activeChatId
+						? queryClient.getQueryData<TypesGen.Chat>(chatKey(activeChatId))
+						: undefined;
 					if (
-						archivedChatId &&
-						shouldNavigateAfterArchive(activeChatIDRef.current, archivedChatId)
+						shouldNavigateAfterArchive(
+							activeChatId,
+							archivedChatId,
+							activeChat?.root_chat_id,
+						)
 					) {
 						navigate("/agents");
 					}
@@ -328,6 +345,7 @@ const AgentsPage: FC = () => {
 		isArchiving,
 		archiveAndDeleteMutation,
 		navigate,
+		queryClient,
 	]);
 	const requestUnarchiveAgent = useCallback(
 		(chatId: string) => {
