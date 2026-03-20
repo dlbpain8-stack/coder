@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { StreamingOutput } from "./ConversationTimeline";
 import { buildLiveStatus, buildRetryState } from "./storyFixtures";
 
@@ -80,7 +80,9 @@ export const RetryRateLimited: Story = {
 			canvas.getByRole("heading", { name: /rate limited/i }),
 		).toBeVisible();
 		expect(canvas.getByText("rate_limit")).toBeVisible();
-		expect(canvasElement.textContent).toMatch(/retrying in \d+s/i);
+		await waitFor(() => {
+			expect(canvasElement.textContent).toMatch(/retrying in \d+s/i);
+		});
 		expect(
 			canvas.queryByRole("link", { name: /status/i }),
 		).not.toBeInTheDocument();
