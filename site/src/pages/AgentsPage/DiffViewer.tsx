@@ -815,12 +815,16 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	const [viewportHeight, setViewportHeight] = useState(0);
 	const diffScrollRef = useCallback(
 		(node: HTMLDivElement | null) => {
-			if (!node) {
-				diffViewportRef.current = null;
-				virtualizer?.cleanUp();
-				return;
-			}
-
+				if (!node) {
+					// On React 19 the cleanup function returned by
+					// the happy path handles unmount. This branch
+					// only runs when closest() failed on the
+					// previous mount (no cleanup was returned) or
+					// on React 18 where ref cleanups aren't called.
+					diffViewportRef.current = null;
+					virtualizer?.cleanUp();
+					return;
+				}
 			// Walk up to the Radix ScrollArea viewport — the real
 			// overflow:scroll container the virtualizer must own.
 			const viewport = node.closest<HTMLElement>(
@@ -921,7 +925,8 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 							showTree &&
 								"border-0 border-l border-t border-solid border-border-default rounded-tl-md",
 						)}
-						scrollBarClassName="w-1"
+						scrollBarClassName="w-1.5"
+						viewportClassName="[&>div]:!block"
 					>
 						<VirtualizerContext.Provider value={virtualizer}>
 							<div ref={diffScrollRef} className="min-w-0 text-xs">
