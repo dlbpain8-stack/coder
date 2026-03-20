@@ -51,8 +51,7 @@ const selectLiveStatus: (
 	let cached: ReturnType<typeof deriveLiveStatus> | null = null;
 
 	return (state) => {
-		const isAwaitingFirstStreamChunk =
-			selectIsAwaitingFirstStreamChunk(state);
+		const isAwaitingFirstStreamChunk = selectIsAwaitingFirstStreamChunk(state);
 		if (
 			prev !== null &&
 			cached !== null &&

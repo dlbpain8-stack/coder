@@ -529,10 +529,7 @@ export const StreamErrorTerminalFailure: Story = {
 		expect(canvas.getByText(/http 529/i)).toBeVisible();
 		const statusLink = canvas.getByRole("link", { name: /status/i });
 		expect(statusLink).toBeVisible();
-		expect(statusLink).toHaveAttribute(
-			"href",
-			"https://status.anthropic.com",
-		);
+		expect(statusLink).toHaveAttribute("href", "https://status.anthropic.com");
 	},
 };
 
