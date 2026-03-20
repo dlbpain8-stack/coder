@@ -1,3 +1,4 @@
+import { API } from "api/api";
 import type * as TypesGen from "api/typesGenerated";
 import { Alert } from "components/Alert/Alert";
 import {
@@ -35,6 +36,7 @@ import { ImageThumbnail } from "../AgentChatInput";
 import { ImageLightbox } from "../ImageLightbox";
 import type { ChatDetailError } from "../usageLimitMessage";
 import { useSmoothStreamingText } from "./SmoothText";
+import { parseMessagesWithMergedTools } from "./messageParsing";
 import type {
 	MergedTool,
 	ParsedMessageContent,
@@ -851,6 +853,7 @@ const StickyUserMessage: FC<{
 };
 
 interface ConversationTimelineProps {
+	chatId: string;
 	isEmpty: boolean;
 	parsedMessages: readonly ParsedMessageEntry[];
 	workingBlocks?: readonly TypesGen.ChatUIWorkingBlock[];
@@ -876,6 +879,7 @@ interface ConversationTimelineProps {
 }
 
 export const ConversationTimeline: FC<ConversationTimelineProps> = ({
+	chatId,
 	isEmpty,
 	parsedMessages,
 	workingBlocks,
@@ -1077,15 +1081,40 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 											isActive={
 												isActive && !workingBlock.ended_at
 											}
-										>
-											{/* Render hidden interior messages when expanded. */}
-											{(() => {
-												const interior = parsedMessages
-													.filter(({ message: m }) => hiddenByWorkingBlock.has(m.id)
+											onExpand={async () => {
+												// Check if interior messages are already
+												// in the store first.
+												const storeInterior = parsedMessages
+													.filter(({ message: m }) =>
+														hiddenByWorkingBlock.has(m.id)
 														&& m.id > workingBlock.after_message_id
-														&& (workingBlock.before_message_id === 0 || m.id < workingBlock.before_message_id));
-												if (interior.length === 0) return null;
-												return interior.map(({ message: m, parsed: p }) => (
+														&& (workingBlock.before_message_id === 0 || m.id < workingBlock.before_message_id),
+													);
+												if (storeInterior.length > 0) {
+													return storeInterior.map(({ message: m, parsed: p }) => (
+														<ChatMessageItem
+															key={m.id}
+															message={m}
+															parsed={p}
+															urlTransform={urlTransform}
+														/>
+													));
+												}
+												// Fetch from the API for historical turns.
+												const resp = await API.getChatMessages(chatId, {
+													before_id: workingBlock.before_message_id || undefined,
+													limit: 200,
+												});
+												// Filter to only messages in this working
+												// block's range.
+												const rangeMessages = resp.messages
+													.filter((m) =>
+														m.id > workingBlock.after_message_id
+														&& (workingBlock.before_message_id === 0 || m.id < workingBlock.before_message_id),
+													)
+													.sort((a, b) => a.id - b.id);
+												const parsed = parseMessagesWithMergedTools(rangeMessages);
+												return parsed.map(({ message: m, parsed: p }) => (
 													<ChatMessageItem
 														key={m.id}
 														message={m}
@@ -1093,8 +1122,8 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 														urlTransform={urlTransform}
 													/>
 												));
-											})()}
-										</WorkingBlock>										)}								</Fragment>
+											}}
+										/>										)}								</Fragment>
 							);
 						})}					{shouldRenderStreamAfterMessages && !streamHasToolCalls && (
 						<StreamingOutput

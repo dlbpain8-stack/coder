@@ -282,10 +282,10 @@ export const AgentDetailView: FC<AgentDetailViewProps> = ({
 					onFetchMoreMessages={onFetchMoreMessages}
 				>
 					<div className="px-4">
-						<AgentDetailTimeline
-							store={store}
-							workingBlocks={workingBlocks}
-							collapsedToolCalls={collapsedToolCalls}
+							<AgentDetailTimeline
+								store={store}
+								chatId={agentId}
+								workingBlocks={workingBlocks}							collapsedToolCalls={collapsedToolCalls}
 							persistedErrorReason={
 								chatErrorReasons[agentId] ??
 								(chatStatus === "error" && chatRecord?.last_error

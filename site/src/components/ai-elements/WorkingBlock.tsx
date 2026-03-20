@@ -10,7 +10,13 @@ interface WorkingBlockProps {
 	startedAt: string;
 	endedAt?: string | null;
 	isActive: boolean;
-	/** Content to render when the block is expanded (e.g. tool calls). */
+	/**
+	 * Called when the user first expands the block. The callback
+	 * should return the React content to display (e.g. fetched
+	 * tool call messages). Subsequent toggles reuse the result.
+	 */
+	onExpand?: () => Promise<ReactNode> | ReactNode;
+	/** Pre-loaded content to render immediately without fetching. */
 	children?: ReactNode;
 }
 
@@ -30,8 +36,10 @@ function formatElapsed(ms: number): string {
  * expand to reveal collapsed tool calls.
  */
 export const WorkingBlock: FC<WorkingBlockProps> = memo(
-	function WorkingBlock({ startedAt, endedAt, isActive, children }) {
+	function WorkingBlock({ startedAt, endedAt, isActive, onExpand, children }) {
 		const [expanded, setExpanded] = useState(false);
+		const [loadedContent, setLoadedContent] = useState<ReactNode>(null);
+		const [loading, setLoading] = useState(false);
 		const [elapsed, setElapsed] = useState(() => {
 			const start = new Date(startedAt).getTime();
 			const end = endedAt ? new Date(endedAt).getTime() : Date.now();
@@ -51,18 +59,36 @@ export const WorkingBlock: FC<WorkingBlockProps> = memo(
 			? `Working... ${formatElapsed(elapsed)}`
 			: `Worked for ${formatElapsed(elapsed)}`;
 
-		const hasExpandableContent = !isActive && children != null;
+		const canExpand = !isActive;
+
+		const handleToggle = async () => {
+			const next = !expanded;
+			setExpanded(next);
+			// Lazy-load content on first expand if onExpand is provided
+			// and we don't already have children or loaded content.
+			if (next && !loadedContent && !children && onExpand) {
+				setLoading(true);
+				try {
+					const content = await onExpand();
+					setLoadedContent(content);
+				} finally {
+					setLoading(false);
+				}
+			}
+		};
+
+		const expandedContent = children ?? loadedContent;
 
 		return (
 			<ConversationItem role="assistant">
 				<Message className="w-full">
 					<MessageContent className="whitespace-normal">
 						<div>
-							{hasExpandableContent ? (
+							{canExpand ? (
 								<button
 									type="button"
 									aria-expanded={expanded}
-									onClick={() => setExpanded(!expanded)}
+									onClick={handleToggle}
 									className={cn(
 										"border-0 bg-transparent p-0 m-0 font-[inherit] text-[inherit] text-left",
 										"flex w-full items-center gap-2 cursor-pointer",
@@ -80,28 +106,28 @@ export const WorkingBlock: FC<WorkingBlockProps> = memo(
 								</button>
 							) : (
 								<div className="relative">
-									{/* Invisible Response for consistent line-height. */}
 									<Response aria-hidden className="invisible">
 										{label}
 									</Response>
 									<div className="pointer-events-none absolute inset-0 flex items-baseline gap-2">
-										{isActive ? (
-											<Shimmer
-												as="div"
-												className="text-[13px] leading-relaxed"
-											>
-												{label}
-											</Shimmer>
-										) : (
-											<span className="text-[13px] leading-relaxed text-content-secondary">
-												{label}
-											</span>
-										)}
+										<Shimmer
+											as="div"
+											className="text-[13px] leading-relaxed"
+										>
+											{label}
+										</Shimmer>
 									</div>
 								</div>
 							)}
-							{expanded && hasExpandableContent && (
-								<div className="mt-3 space-y-3">{children}</div>
+							{expanded && loading && (
+								<div className="mt-3 text-xs text-content-secondary">
+									Loading...
+								</div>
+							)}
+							{expanded && expandedContent && (
+								<div className="mt-3 space-y-3">
+									{expandedContent}
+								</div>
 							)}
 						</div>
 					</MessageContent>

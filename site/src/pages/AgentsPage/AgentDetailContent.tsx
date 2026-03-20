@@ -40,6 +40,7 @@ const isChatMessage = (
 
 interface AgentDetailTimelineProps {
 	store: ChatStoreHandle;
+	chatId: string;
 	workingBlocks: readonly TypesGen.ChatUIWorkingBlock[];
 	collapsedToolCalls?: boolean;
 	persistedErrorReason: ChatDetailError | undefined;
@@ -56,6 +57,7 @@ interface AgentDetailTimelineProps {
 
 export const AgentDetailTimeline: FC<AgentDetailTimelineProps> = ({
 	store,
+	chatId,
 	workingBlocks,
 	collapsedToolCalls,
 	persistedErrorReason,
@@ -123,9 +125,9 @@ export const AgentDetailTimeline: FC<AgentDetailTimelineProps> = ({
 	const hasStreamOutput = Boolean(streamState) || isAwaitingFirstStreamChunk;
 
 	return (
-		<ConversationTimeline
-			isEmpty={messages.length === 0}
-			parsedMessages={parsedMessages}
+			<ConversationTimeline
+				chatId={chatId}
+				isEmpty={messages.length === 0}			parsedMessages={parsedMessages}
 			workingBlocks={workingBlocks}
 			chatStatus={chatStatus ?? undefined}
 			hasStreamOutput={hasStreamOutput}
