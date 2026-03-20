@@ -1140,7 +1140,15 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 						<WorkingBlock
 							startedAt={workingStartRef.current ?? new Date().toISOString()}
 							isActive={true}
-						/>
+						>
+							<StreamingOutput
+								streamState={streamState}
+								streamTools={streamTools}
+								subagentTitles={subagentTitles}
+								subagentStatusOverrides={subagentStatusOverrides}
+								urlTransform={urlTransform}
+							/>
+						</WorkingBlock>
 					)}
 					{hasStreamOutput && parsedMessages.length === 0 && !streamHasToolCalls && (
 						<StreamingOutput
