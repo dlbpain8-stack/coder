@@ -815,8 +815,9 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	const [viewportHeight, setViewportHeight] = useState(0);
 	const diffScrollRef = useCallback(
 		(node: HTMLDivElement | null) => {
-				// Walk up to the Radix ScrollArea viewport — the real			// overflow:scroll container the virtualizer must own.
-				const viewport = node?.closest<HTMLElement>(				"[data-radix-scroll-area-viewport]",
+			// Walk up to the Radix ScrollArea viewport — the real			// overflow:scroll container the virtualizer must own.
+			const viewport = node?.closest<HTMLElement>(
+				"[data-radix-scroll-area-viewport]",
 			);
 			if (!viewport) return;
 
