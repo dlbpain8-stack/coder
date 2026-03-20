@@ -402,8 +402,15 @@ const ChatMessageItem = memo<{
 				)
 			: [];
 
+		const userFileBlocks = isUser
+			? parsed.blocks.filter(
+					(b): b is Extract<RenderBlock, { type: "file" }> => b.type === "file",
+				)
+			: [];
+
 		const hasUserTextContent =
 			userInlineContent.length > 0 || Boolean(parsed.markdown?.trim());
+		const hasFileBlocks = userFileBlocks.length > 0;
 
 		const conversationItemProps: { role: "user" | "assistant" } = {
 			role: isUser ? "user" : "assistant",
@@ -445,7 +452,7 @@ const ChatMessageItem = memo<{
 								}
 							>
 								<div className="flex flex-col gap-1.5">
-									{hasUserTextContent && (
+									{(hasUserTextContent || hasFileBlocks) && (
 										<div className="flex items-start gap-2">
 											<span className="min-w-0 flex-1">
 												{userInlineContent.length > 0
@@ -487,7 +494,8 @@ const ChatMessageItem = memo<{
 																		{ type: "file" }
 																	> =>
 																		b.type === "file" &&
-																		b.media_type.startsWith("image/"),
+																		(b.media_type.startsWith("image/") ||
+																			b.media_type === "text/plain"),
 																);
 																onEditUserMessage(
 																	message.id,
@@ -509,11 +517,7 @@ const ChatMessageItem = memo<{
 										</div>
 									)}
 									{(() => {
-										const fileBlocks = parsed.blocks.filter(
-											(b): b is Extract<RenderBlock, { type: "file" }> =>
-												b.type === "file",
-										);
-										if (fileBlocks.length === 0) return null;
+										if (userFileBlocks.length === 0) return null;
 										return (
 											<div
 												className={cn(
@@ -521,7 +525,7 @@ const ChatMessageItem = memo<{
 													"flex flex-wrap gap-2",
 												)}
 											>
-												{fileBlocks.map((block, i) => {
+												{userFileBlocks.map((block, i) => {
 													if (
 														block.media_type === "text/plain" &&
 														block.file_id
