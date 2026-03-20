@@ -17,12 +17,13 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "components/Tooltip/Tooltip";
-import { PencilIcon } from "lucide-react";
+import { FileTextIcon, PencilIcon } from "lucide-react";
 import {
 	type FC,
 	Fragment,
 	memo,
 	type ReactNode,
+	useCallback,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -31,6 +32,7 @@ import type { UrlTransform } from "streamdown";
 import { cn } from "utils/cn";
 import { ImageThumbnail } from "../AgentChatInput";
 import { ImageLightbox } from "../ImageLightbox";
+import { TextPreviewDialog } from "../TextPreviewDialog";
 import type { ChatDetailError } from "../usageLimitMessage";
 import { useSmoothStreamingText } from "./SmoothText";
 import type {
@@ -91,6 +93,7 @@ type RenderBlockListParams = {
 	subagentTitles?: Map<string, string>;
 	subagentStatusOverrides?: Map<string, TypesGen.ChatStatus>;
 	onImageClick?: (src: string) => void;
+	onTextFileClick?: (fileId: string) => void;
 	urlTransform?: UrlTransform;
 };
 
@@ -124,6 +127,7 @@ function renderBlockList({
 	subagentTitles,
 	subagentStatusOverrides,
 	onImageClick,
+	onTextFileClick,
 	urlTransform,
 }: RenderBlockListParams): RenderBlockListResult {
 	const renderedToolIDs = new Set<string>();
@@ -229,6 +233,23 @@ function renderBlockList({
 							</button>
 						);
 					}
+					if (block.media_type === "text/plain" && block.file_id) {
+						return (
+							<button
+								key={`${keyPrefix}-file-${index}`}
+								type="button"
+								aria-label="View text attachment"
+								className="inline-flex items-center gap-1.5 rounded-md border border-border-default bg-surface-secondary px-3 py-1.5 text-sm text-content-secondary transition-colors hover:bg-surface-tertiary"
+								onClick={(e) => {
+									e.stopPropagation();
+									onTextFileClick?.(block.file_id!);
+								}}
+							>
+								<FileTextIcon className="size-icon-sm" />
+								<span>Pasted text</span>
+							</button>
+						);
+					}
 					return null;
 				case "sources":
 					return (
@@ -275,6 +296,24 @@ const ChatMessageItem = memo<{
 		const isUser = message.role === "user";
 		const isSavingMessage = savingMessageId === message.id;
 		const [previewImage, setPreviewImage] = useState<string | null>(null);
+		const [previewText, setPreviewText] = useState<{
+			content: string;
+			fileName: string;
+		} | null>(null);
+		const handleTextFileClick = useCallback(async (fileId: string) => {
+			try {
+				const response = await fetch(`/api/experimental/chats/files/${fileId}`);
+				if (!response.ok) throw new Error("Failed to fetch file");
+				const text = await response.text();
+				const fileName =
+					response.headers
+						.get("content-disposition")
+						?.match(/filename="?([^"]+)"?/i)?.[1] || "Pasted text";
+				setPreviewText({ content: text, fileName });
+			} catch (err) {
+				console.error("Failed to load text attachment:", err);
+			}
+		}, []);
 		const toolByID = new Map(parsed.tools.map((tool) => [tool.id, tool]));
 
 		if (
@@ -323,6 +362,7 @@ const ChatMessageItem = memo<{
 			toolByID,
 			keyPrefix: String(message.id),
 			onImageClick: setPreviewImage,
+			onTextFileClick: handleTextFileClick,
 			urlTransform,
 		});
 		const remainingTools = parsed.tools.filter(
@@ -412,14 +452,36 @@ const ChatMessageItem = memo<{
 										)}
 									</div>
 									{(() => {
-										const imageBlocks = parsed.blocks.filter(
+										const fileBlocks = parsed.blocks.filter(
 											(b): b is Extract<RenderBlock, { type: "file" }> =>
-												b.type === "file" && b.media_type.startsWith("image/"),
+												b.type === "file",
 										);
-										if (imageBlocks.length === 0) return null;
+										if (fileBlocks.length === 0) return null;
 										return (
 											<div className="mt-2 flex flex-wrap gap-2">
-												{imageBlocks.map((block, i) => {
+												{fileBlocks.map((block, i) => {
+													if (
+														block.media_type === "text/plain" &&
+														block.file_id
+													) {
+														return (
+															<button
+																key={`user-file-${i}`}
+																type="button"
+																aria-label="View text attachment"
+																className="inline-flex items-center gap-1.5 rounded-md border border-border-default bg-surface-tertiary px-3 py-1.5 text-sm text-content-secondary transition-colors hover:bg-surface-quaternary"
+																onClick={(e) => {
+																	e.stopPropagation();
+																	void handleTextFileClick(block.file_id!);
+																}}
+															>
+																<FileTextIcon className="size-icon-sm" />
+																<span>Pasted text</span>
+															</button>
+														);
+													}
+													if (!block.media_type.startsWith("image/"))
+														return null;
 													const src = block.file_id
 														? `/api/experimental/chats/files/${block.file_id}`
 														: `data:${block.media_type};base64,${block.data}`;
@@ -485,6 +547,13 @@ const ChatMessageItem = memo<{
 					<ImageLightbox
 						src={previewImage}
 						onClose={() => setPreviewImage(null)}
+					/>
+				)}
+				{previewText && (
+					<TextPreviewDialog
+						content={previewText.content}
+						fileName={previewText.fileName}
+						onClose={() => setPreviewText(null)}
 					/>
 				)}
 			</div>

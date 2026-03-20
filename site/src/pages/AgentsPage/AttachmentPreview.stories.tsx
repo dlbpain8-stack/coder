@@ -6,8 +6,8 @@ import { AttachmentPreview, type UploadState } from "./AgentChatInput";
 const TINY_PNG =
 	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-const createMockFile = (name: string, type: string) =>
-	new File(["mock-data"], name, { type });
+const createMockFile = (name: string, type: string, size = 9) =>
+	new File([new Uint8Array(size)], name, { type });
 
 const meta: Meta<typeof AttachmentPreview> = {
 	title: "pages/AgentsPage/AttachmentPreview",
@@ -115,6 +115,74 @@ export const NonImageFile: Story = {
 			attachments: [file],
 			uploadStates: new Map<File, UploadState>([
 				[file, { status: "uploaded", fileId: "file-txt" }],
+			]),
+		};
+	})(),
+};
+
+export const TextAttachment: Story = {
+	args: (() => {
+		const file = createMockFile(
+			"pasted-text-2025-01-15.txt",
+			"text/plain",
+			2048,
+		);
+		return {
+			attachments: [file],
+			uploadStates: new Map<File, UploadState>([
+				[file, { status: "uploaded", fileId: "file-1" }],
+			]),
+			previewUrls: new Map<File, string>(),
+			textContents: new Map<File, string>([
+				[
+					file,
+					"This is the pasted text content.\nIt has multiple lines.\nAnd should be displayed in a readable card format.",
+				],
+			]),
+		};
+	})(),
+};
+
+export const MixedImageAndText: Story = {
+	args: (() => {
+		const imageFile = createMockFile("photo.png", "image/png");
+		const textFile = createMockFile(
+			"pasted-text-2025-01-15.txt",
+			"text/plain",
+			2048,
+		);
+		return {
+			attachments: [imageFile, textFile],
+			uploadStates: new Map<File, UploadState>([
+				[imageFile, { status: "uploaded", fileId: "file-1" }],
+				[textFile, { status: "uploaded", fileId: "file-2" }],
+			]),
+			previewUrls: new Map<File, string>([[imageFile, TINY_PNG]]),
+			textContents: new Map<File, string>([
+				[
+					textFile,
+					"This is some pasted text content that appears alongside an image attachment.",
+				],
+			]),
+		};
+	})(),
+};
+
+export const TextAttachmentUploading: Story = {
+	args: (() => {
+		const file = createMockFile(
+			"pasted-text-2025-01-15.txt",
+			"text/plain",
+			2048,
+		);
+		return {
+			attachments: [file],
+			uploadStates: new Map<File, UploadState>([
+				[file, { status: "uploading" }],
+			]),
+			previewUrls: new Map<File, string>(),
+			textContents: new Map<File, string>([
+				[file, "Uploading text content..."],
 			]),
 		};
 	})(),

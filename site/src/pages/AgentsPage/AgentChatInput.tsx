@@ -39,6 +39,7 @@ import { isMobileViewport } from "utils/mobile";
 import { ImageLightbox } from "./ImageLightbox";
 import { formatProviderLabel } from "./modelOptions";
 import { QueuedMessagesList } from "./QueuedMessagesList";
+import { TextPreviewDialog } from "./TextPreviewDialog";
 
 export type { ChatMessageInputRef } from "components/ChatMessageInput/ChatMessageInput";
 
@@ -112,6 +113,7 @@ interface AgentChatInputProps {
 	onRemoveAttachment?: (index: number) => void;
 	uploadStates?: Map<File, UploadState>;
 	previewUrls?: Map<File, string>;
+	textContents?: Map<File, string>;
 }
 const hasFiniteTokenValue = (value: number | undefined): value is number =>
 	typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -260,71 +262,97 @@ export const AttachmentPreview = memo<{
 	uploadStates?: Map<File, UploadState>;
 	previewUrls?: Map<File, string>;
 	onPreview?: (url: string) => void;
-}>(({ attachments, onRemove, uploadStates, previewUrls, onPreview }) => {
-	if (attachments.length === 0) return null;
+	textContents?: Map<File, string>;
+	onTextPreview?: (content: string, fileName: string) => void;
+}>(
+	({
+		attachments,
+		onRemove,
+		uploadStates,
+		previewUrls,
+		onPreview,
+		textContents,
+		onTextPreview,
+	}) => {
+		if (attachments.length === 0) return null;
 
-	return (
-		<div className="flex gap-2 overflow-x-auto border-b border-border-default/50 px-3 py-2">
-			{attachments.map((file, index) => {
-				const uploadState = uploadStates?.get(file);
-				const previewUrl = previewUrls?.get(file) ?? "";
-				return (
-					<div
-						// Key combines file metadata with index as a fallback for
-						// duplicate names. Acceptable for a small, append-only list.
-						key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
-						className="group relative"
-					>
-						{file.type.startsWith("image/") && previewUrl ? (
+		return (
+			<div className="flex gap-2 overflow-x-auto border-b border-border-default/50 px-3 py-2">
+				{attachments.map((file, index) => {
+					const uploadState = uploadStates?.get(file);
+					const previewUrl = previewUrls?.get(file) ?? "";
+					const textContent = textContents?.get(file);
+					return (
+						<div
+							// Key combines file metadata with index as a fallback for
+							// duplicate names. Acceptable for a small, append-only list.
+							key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
+							className="group relative"
+						>
+							{file.type.startsWith("image/") && previewUrl ? (
+								<button
+									type="button"
+									className="border-0 bg-transparent p-0 cursor-pointer transition-opacity hover:opacity-80"
+									onClick={() => onPreview?.(previewUrl)}
+								>
+									<ImageThumbnail previewUrl={previewUrl} name={file.name} />
+								</button>
+							) : file.type === "text/plain" && textContent ? (
+								<button
+									type="button"
+									className="flex h-16 w-28 flex-col items-start justify-start overflow-hidden rounded-md border border-border-default bg-surface-secondary p-2 text-left transition-colors hover:bg-surface-tertiary"
+									onClick={() => onTextPreview?.(textContent, file.name)}
+								>
+									<span className="mb-1 w-full truncate text-2xs font-medium text-content-secondary">
+										{file.name}
+									</span>
+									<span className="line-clamp-2 w-full font-mono text-2xs text-content-tertiary">
+										{textContent.slice(0, 100)}
+									</span>
+								</button>
+							) : (
+								<div className="flex h-16 w-16 items-center justify-center rounded-md border border-border-default bg-surface-secondary text-xs text-content-secondary">
+									{file.name.split(".").pop()?.toUpperCase() || "FILE"}
+								</div>
+							)}
+							{uploadState?.status === "uploading" && (
+								<div className="absolute inset-0 flex items-center justify-center rounded-md bg-overlay">
+									<Spinner className="h-5 w-5 text-white" loading />
+								</div>
+							)}
+							{uploadState?.status === "error" && (
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<div
+											className="absolute inset-0 flex items-center justify-center rounded-md bg-overlay"
+											role="img"
+											aria-label="Upload error"
+										>
+											<AlertTriangleIcon className="h-5 w-5 text-content-warning" />
+										</div>
+									</TooltipTrigger>
+									<TooltipContent side="top">
+										<p className="max-w-xs text-xs">
+											{uploadState.error ?? "Upload failed"}
+										</p>
+									</TooltipContent>
+								</Tooltip>
+							)}
 							<button
 								type="button"
-								className="border-0 bg-transparent p-0 cursor-pointer transition-opacity hover:opacity-80"
-								onClick={() => onPreview?.(previewUrl)}
+								onClick={() => onRemove(index)}
+								className="absolute -right-2 -top-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-primary text-content-secondary shadow-sm opacity-0 transition-opacity hover:bg-surface-secondary hover:text-content-primary group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
+								aria-label={`Remove ${file.name}`}
 							>
-								<ImageThumbnail previewUrl={previewUrl} name={file.name} />
+								<XIcon className="h-3.5 w-3.5" />
 							</button>
-						) : (
-							<div className="flex h-16 w-16 items-center justify-center rounded-md border border-border-default bg-surface-secondary text-xs text-content-secondary">
-								{file.name.split(".").pop()?.toUpperCase() || "FILE"}
-							</div>
-						)}
-						{uploadState?.status === "uploading" && (
-							<div className="absolute inset-0 flex items-center justify-center rounded-md bg-overlay">
-								<Spinner className="h-5 w-5 text-white" loading />
-							</div>
-						)}
-						{uploadState?.status === "error" && (
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<div
-										className="absolute inset-0 flex items-center justify-center rounded-md bg-overlay"
-										role="img"
-										aria-label="Upload error"
-									>
-										<AlertTriangleIcon className="h-5 w-5 text-content-warning" />
-									</div>
-								</TooltipTrigger>
-								<TooltipContent side="top">
-									<p className="max-w-xs text-xs">
-										{uploadState.error ?? "Upload failed"}
-									</p>
-								</TooltipContent>
-							</Tooltip>
-						)}
-						<button
-							type="button"
-							onClick={() => onRemove(index)}
-							className="absolute -right-2 -top-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-primary text-content-secondary shadow-sm opacity-0 transition-opacity hover:bg-surface-secondary hover:text-content-primary group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
-							aria-label={`Remove ${file.name}`}
-						>
-							<XIcon className="h-3.5 w-3.5" />
-						</button>
-					</div>
-				);
-			})}
-		</div>
-	);
-});
+						</div>
+					);
+				})}
+			</div>
+		);
+	},
+);
 AttachmentPreview.displayName = "AttachmentPreview";
 
 export const AgentChatInput = memo<AgentChatInputProps>(
@@ -361,9 +389,14 @@ export const AgentChatInput = memo<AgentChatInputProps>(
 		onRemoveAttachment,
 		uploadStates,
 		previewUrls,
+		textContents,
 	}) => {
 		const internalRef = useRef<ChatMessageInputRef>(null);
 		const [previewImage, setPreviewImage] = useState<string | null>(null);
+		const [previewText, setPreviewText] = useState<{
+			content: string;
+			fileName: string;
+		} | null>(null);
 
 		const [hasFileReferences, setHasFileReferences] = useState(false);
 
@@ -664,6 +697,10 @@ export const AgentChatInput = memo<AgentChatInputProps>(
 							uploadStates={uploadStates}
 							previewUrls={previewUrls}
 							onPreview={setPreviewImage}
+							textContents={textContents}
+							onTextPreview={(content, fileName) =>
+								setPreviewText({ content, fileName })
+							}
 						/>
 					)}
 					<ChatMessageInput
@@ -816,6 +853,13 @@ export const AgentChatInput = memo<AgentChatInputProps>(
 					<ImageLightbox
 						src={previewImage}
 						onClose={() => setPreviewImage(null)}
+					/>
+				)}
+				{previewText && (
+					<TextPreviewDialog
+						content={previewText.content}
+						fileName={previewText.fileName}
+						onClose={() => setPreviewText(null)}
 					/>
 				)}
 			</>
