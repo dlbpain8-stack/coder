@@ -116,7 +116,7 @@ export function useFileAttachments(
 				}
 			}
 			for (const file of files) {
-				if (file.type === "text/plain") {
+				if (file.type === "text/plain" && file.size <= maxSize) {
 					void file
 						.text()
 						.then((content) => {

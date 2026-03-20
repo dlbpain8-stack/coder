@@ -139,6 +139,28 @@ const formatTextAttachmentPreview = (content: string | null): string => {
 	return normalized.slice(0, TEXT_ATTACHMENT_PREVIEW_LENGTH);
 };
 
+const InlineTextAttachmentButton: FC<{
+	content: string;
+	onPreview?: (content: string) => void;
+}> = ({ content, onPreview }) => {
+	return (
+		<button
+			type="button"
+			aria-label="View text attachment"
+			className="inline-flex max-w-sm items-start gap-2 rounded-md border-0 bg-surface-tertiary px-3 py-2 text-left transition-colors hover:bg-surface-quaternary"
+			onClick={(e) => {
+				e.stopPropagation();
+				onPreview?.(content);
+			}}
+		>
+			<FileTextIcon className="mt-0.5 size-icon-sm shrink-0 text-content-secondary" />
+			<span className="line-clamp-2 min-w-0 font-mono text-xs text-content-secondary">
+				{formatTextAttachmentPreview(content)}
+			</span>
+		</button>
+	);
+};
+
 const TextAttachmentButton: FC<{
 	fileId: string;
 	onPreview?: (content: string) => void;
@@ -159,12 +181,9 @@ const TextAttachmentButton: FC<{
 	}, [fileId]);
 
 	return (
-		<button
-			type="button"
-			aria-label="View text attachment"
-			className="inline-flex max-w-sm items-start gap-2 rounded-md border-0 bg-surface-tertiary px-3 py-2 text-left transition-colors hover:bg-surface-quaternary"
-			onClick={async (e) => {
-				e.stopPropagation();
+		<InlineTextAttachmentButton
+			content={content ?? ""}
+			onPreview={async () => {
 				if (content !== null) {
 					onPreview?.(content);
 					return;
@@ -178,12 +197,7 @@ const TextAttachmentButton: FC<{
 					console.error("Failed to load text attachment:", err);
 				}
 			}}
-		>
-			<FileTextIcon className="mt-0.5 size-icon-sm shrink-0 text-content-secondary" />
-			<span className="line-clamp-2 min-w-0 font-mono text-xs text-content-secondary">
-				{formatTextAttachmentPreview(content)}
-			</span>
-		</button>
+		/>
 	);
 };
 
@@ -306,14 +320,25 @@ function renderBlockList({
 							</button>
 						);
 					}
-					if (block.media_type === "text/plain" && block.file_id) {
-						return (
-							<TextAttachmentButton
-								key={`${keyPrefix}-file-${index}`}
-								fileId={block.file_id}
-								onPreview={onTextFileClick}
-							/>
-						);
+					if (block.media_type === "text/plain") {
+						if (block.file_id) {
+							return (
+								<TextAttachmentButton
+									key={`${keyPrefix}-file-${index}`}
+									fileId={block.file_id}
+									onPreview={onTextFileClick}
+								/>
+							);
+						}
+						if (block.data != null) {
+							return (
+								<InlineTextAttachmentButton
+									key={`${keyPrefix}-file-${index}`}
+									content={block.data}
+									onPreview={onTextFileClick}
+								/>
+							);
+						}
 					}
 					return null;
 				case "sources":
@@ -526,17 +551,29 @@ const ChatMessageItem = memo<{
 												)}
 											>
 												{userFileBlocks.map((block, i) => {
-													if (
-														block.media_type === "text/plain" &&
-														block.file_id
-													) {
-														return (
-															<TextAttachmentButton
-																key={`user-file-${i}`}
-																fileId={block.file_id}
-																onPreview={(content) => setPreviewText(content)}
-															/>
-														);
+													if (block.media_type === "text/plain") {
+														if (block.file_id) {
+															return (
+																<TextAttachmentButton
+																	key={`user-file-${i}`}
+																	fileId={block.file_id}
+																	onPreview={(content) =>
+																		setPreviewText(content)
+																	}
+																/>
+															);
+														}
+														if (block.data != null) {
+															return (
+																<InlineTextAttachmentButton
+																	key={`user-file-${i}`}
+																	content={block.data}
+																	onPreview={(content) =>
+																		setPreviewText(content)
+																	}
+																/>
+															);
+														}
 													}
 													if (!block.media_type.startsWith("image/"))
 														return null;
