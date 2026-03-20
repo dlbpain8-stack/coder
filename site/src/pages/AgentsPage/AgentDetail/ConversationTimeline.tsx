@@ -514,7 +514,12 @@ const ChatMessageItem = memo<{
 										);
 										if (fileBlocks.length === 0) return null;
 										return (
-											<div className="mt-2 flex flex-wrap gap-2">
+											<div
+												className={cn(
+													hasUserTextContent && "mt-2",
+													"flex flex-wrap gap-2",
+												)}
+											>
 												{fileBlocks.map((block, i) => {
 													if (
 														block.media_type === "text/plain" &&
