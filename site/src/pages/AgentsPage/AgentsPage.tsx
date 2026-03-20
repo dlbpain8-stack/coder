@@ -43,7 +43,10 @@ import {
 } from "./AgentCreateForm";
 import { maybePlayChime } from "./AgentDetail/useAgentChime";
 import { AgentsPageView } from "./AgentsPageView";
-import { resolveArchiveAndDeleteAction } from "./agentWorkspaceUtils";
+import {
+	resolveArchiveAndDeleteAction,
+	shouldNavigateAfterArchive,
+} from "./agentWorkspaceUtils";
 import {
 	getModelOptionsFromCatalog,
 	getNormalizedModelRef,
@@ -287,7 +290,13 @@ const AgentsPage: FC = () => {
 					archiveAndDeleteMutation.mutate(
 						{ chatId, workspaceId },
 						{
-							onSettled: () => navigate("/agents"),
+							onSettled: () => {
+								if (
+									shouldNavigateAfterArchive(activeChatIDRef.current, chatId)
+								) {
+									navigate("/agents");
+								}
+							},
 						},
 					);
 				} else {
@@ -303,8 +312,14 @@ const AgentsPage: FC = () => {
 		if (pendingArchiveAndDelete && !isArchiving) {
 			archiveAndDeleteMutation.mutate(pendingArchiveAndDelete, {
 				onSettled: () => {
+					const archivedChatId = pendingArchiveAndDelete?.chatId;
 					setPendingArchiveAndDelete(null);
-					navigate("/agents");
+					if (
+						archivedChatId &&
+						shouldNavigateAfterArchive(activeChatIDRef.current, archivedChatId)
+					) {
+						navigate("/agents");
+					}
 				},
 			});
 		}

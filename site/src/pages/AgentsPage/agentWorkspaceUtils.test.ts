@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	isWorkspaceAutoCreated,
 	resolveArchiveAndDeleteAction,
+	shouldNavigateAfterArchive,
 } from "./agentWorkspaceUtils";
 
 describe("isWorkspaceAutoCreated", () => {
@@ -78,5 +79,32 @@ describe("resolveArchiveAndDeleteAction", () => {
 				() => "2026-01-01T00:00:00Z",
 			),
 		).rejects.toThrow("not found");
+	});
+});
+
+describe("shouldNavigateAfterArchive", () => {
+	it.each([
+		{
+			name: "user still viewing archived chat",
+			activeChatId: "abc-123",
+			archivedChatId: "abc-123",
+			expected: true,
+		},
+		{
+			name: "user navigated to a different chat",
+			activeChatId: "xyz-456",
+			archivedChatId: "abc-123",
+			expected: false,
+		},
+		{
+			name: "user navigated to /agents root (no active chat)",
+			activeChatId: undefined,
+			archivedChatId: "abc-123",
+			expected: false,
+		},
+	])("$name → $expected", ({ activeChatId, archivedChatId, expected }) => {
+		expect(shouldNavigateAfterArchive(activeChatId, archivedChatId)).toBe(
+			expected,
+		);
 	});
 });
