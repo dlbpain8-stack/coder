@@ -265,6 +265,7 @@ const ChatMessageItem = memo<{
 	// overlay to indicate truncated content.
 	fadeFromBottom?: boolean;
 	hideToolBlocks?: boolean;
+	animateText?: boolean;
 	urlTransform?: UrlTransform;
 }>(
 	({
@@ -276,6 +277,7 @@ const ChatMessageItem = memo<{
 		isAfterEditingMessage = false,
 		fadeFromBottom = false,
 		hideToolBlocks = false,
+		animateText = false,
 		urlTransform,
 	}) => {
 		const isUser = message.role === "user";
@@ -332,6 +334,7 @@ const ChatMessageItem = memo<{
 				: parsed.blocks,
 			toolByID,
 			keyPrefix: String(message.id),
+			isStreaming: animateText,
 			onImageClick: setPreviewImage,
 			urlTransform,
 		});
@@ -1000,6 +1003,19 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 				}
 				return hidden;
 			}, [workingBlockAfterMessage, parsedMessages]);
+
+	// Build a set of message IDs that are the final text
+	// message after a working block — these animate text in.
+	const animateTextMessageIds = useMemo(() => {
+		const ids = new Set<number>();
+		for (const wb of workingBlockAfterMessage.values()) {
+			if (wb.before_message_id > 0) {
+				ids.add(wb.before_message_id);
+			}
+		}
+		return ids;
+	}, [workingBlockAfterMessage]);
+
 	// Build a set of message IDs that appear after the message
 	// currently being edited so they can be visually faded.
 	const afterEditingMessageIds = new Set<number>();
@@ -1026,6 +1042,9 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 		}
 		return -1;
 	})();
+
+		let seenFirstAssistantInCurrentTurn = false;
+
 			return (			<div className="mx-auto w-full max-w-3xl py-6">
 				{isEmpty && !hasStreamOutput ? (
 					<div className="py-12 text-center text-content-secondary">
@@ -1034,13 +1053,20 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 				) : (
 					<div className="flex flex-col gap-3">
 							{parsedMessages.map(({ message, parsed }, idx) => {
-									// During live streaming with tool calls, skip ALL non-user
-									// messages in the current turn. The stream already showed
-									// initial text; durable messages would duplicate it. The
-									// live WorkingBlock at the bottom represents all tool work.
 									const isInCurrentTurn = idx > lastUserMsgIndex;
+
+									// During live streaming with tool calls, only the
+									// first assistant in the current turn renders (with
+									// tool blocks hidden). All other non-user messages
+									// are interior — shown inside the live WorkingBlock.
+									let isFirstAssistantInCurrentTurn = false;
 									if (streamHasToolCalls && isInCurrentTurn && message.role !== "user") {
-										return null;
+										if (!seenFirstAssistantInCurrentTurn && message.role === "assistant") {
+											seenFirstAssistantInCurrentTurn = true;
+											isFirstAssistantInCurrentTurn = true;
+										} else {
+											return null;
+										}
 									}
 
 									// Skip messages inside a working block range (REST or synthetic).
@@ -1049,7 +1075,7 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 									}
 
 									const workingBlock = workingBlockAfterMessage.get(message.id);
-									const shouldHideTools = !!workingBlock;
+									const shouldHideTools = !!workingBlock || isFirstAssistantInCurrentTurn;
 									const isActive =
 										workingBlock && chatStatus
 											? ["running", "pending"].includes(chatStatus)
@@ -1072,9 +1098,10 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 												urlTransform={urlTransform}
 												isAfterEditingMessage={afterEditingMessageIds.has(message.id)}
 												hideToolBlocks={shouldHideTools}
+												animateText={animateTextMessageIds.has(message.id)}
 											/>
 										)}
-									{workingBlock && (
+									{workingBlock && !isFirstAssistantInCurrentTurn && (
 										<WorkingBlock
 											startedAt={workingBlock.started_at}
 											endedAt={workingBlock.ended_at}
@@ -1140,6 +1167,7 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 						<WorkingBlock
 							startedAt={workingStartRef.current ?? new Date().toISOString()}
 							isActive={true}
+							defaultExpanded={true}
 						>
 							<StreamingOutput
 								streamState={streamState}

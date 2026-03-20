@@ -9,6 +9,7 @@ interface WorkingBlockProps {
 	startedAt: string;
 	endedAt?: string | null;
 	isActive: boolean;
+	defaultExpanded?: boolean;
 	/**
 	 * Called when the user first expands the block. The callback
 	 * should return the React content to display (e.g. fetched
@@ -35,8 +36,8 @@ function formatElapsed(ms: number): string {
  * with a chevron disclosure that expands to reveal tool calls.
  */
 export const WorkingBlock: FC<WorkingBlockProps> = memo(
-	function WorkingBlock({ startedAt, endedAt, isActive, onExpand, children }) {
-		const [expanded, setExpanded] = useState(false);
+	function WorkingBlock({ startedAt, endedAt, isActive, defaultExpanded, onExpand, children }) {
+		const [expanded, setExpanded] = useState(defaultExpanded ?? false);
 		const [loadedContent, setLoadedContent] = useState<ReactNode>(null);
 		const [loading, setLoading] = useState(false);
 		const [elapsed, setElapsed] = useState(() => {
