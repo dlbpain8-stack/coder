@@ -3,8 +3,8 @@ import { Response, Shimmer } from "components/ai-elements";
 import { Button } from "components/Button/Button";
 import { Pill } from "components/Pill/Pill";
 import { ExternalLinkIcon } from "lucide-react";
-import type { FC } from "react";
-import { formatRetryDelay, getProviderStatusURL } from "./chatStatusHelpers";
+import { type FC, useEffect, useState } from "react";
+import { getProviderStatusURL } from "./chatStatusHelpers";
 import type { LiveStatusModel } from "./liveStatusModel";
 
 const DELAYED_STARTUP_TEXT = "Response startup is taking longer than expected";
@@ -48,13 +48,53 @@ const StatusPlaceholder: FC<{
 	);
 };
 
+/**
+ * Syncs with the system clock to produce a live countdown from an
+ * ISO-8601 deadline. Polls at 100ms so the displayed second flips
+ * within 100ms of the real transition. Returns 0 when no deadline
+ * is provided or the deadline has passed.
+ */
+const useRetryCountdown = (retryingAt: string | undefined): number => {
+	const [secondsLeft, setSecondsLeft] = useState(0);
+
+	useEffect(() => {
+		if (!retryingAt) {
+			setSecondsLeft(0);
+			return;
+		}
+
+		const targetMs = new Date(retryingAt).getTime();
+
+		const update = () => {
+			const remaining = Math.max(0, targetMs - Date.now());
+			setSecondsLeft(Math.ceil(remaining / 1000));
+		};
+
+		update();
+		const interval = setInterval(update, 100);
+		return () => clearInterval(interval);
+	}, [retryingAt]);
+
+	return secondsLeft;
+};
+
+/**
+ * Leaf component that owns the countdown interval so ticking
+ * seconds only re-render this span, not the parent Alert (which
+ * contains a Radix Slot that infinite-loops on rapid re-renders).
+ */
+const RetryCountdown: FC<{ retryingAt: string }> = ({ retryingAt }) => {
+	const seconds = useRetryCountdown(retryingAt);
+	if (seconds <= 0) {
+		return null;
+	}
+	return <span>Retrying in {seconds}s</span>;
+};
+
 const StatusAlert: FC<{ status: AlertStatus }> = ({ status }) => {
 	const statusURL = getProviderStatusURL(status.kind, status.provider);
-	const retryDelay =
-		status.phase === "retrying" ? formatRetryDelay(status.delayMs) : null;
 	const metadata = [
 		...(status.phase === "retrying" ? [`Attempt ${status.attempt}`] : []),
-		...(retryDelay ? [`Retrying in ${retryDelay}`] : []),
 		...(status.provider ? [`Provider ${status.provider}`] : []),
 		...(status.phase === "failed" && status.statusCode !== undefined
 			? [`HTTP ${status.statusCode}`]
@@ -102,8 +142,12 @@ const StatusAlert: FC<{ status: AlertStatus }> = ({ status }) => {
 					</Pill>
 				</div>
 				<AlertDescription>{status.message}</AlertDescription>
-				{metadata.length > 0 && (
+				{(metadata.length > 0 ||
+					(status.phase === "retrying" && status.retryingAt)) && (
 					<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-content-secondary">
+						{status.phase === "retrying" && status.retryingAt && (
+							<RetryCountdown retryingAt={status.retryingAt} />
+						)}
 						{metadata.map((item) => (
 							<span key={item}>{item}</span>
 						))}

@@ -34,14 +34,53 @@ import { useFileAttachments } from "./useFileAttachments";
 
 type ChatStoreHandle = ReturnType<typeof useChatStore>["store"];
 
-const selectLiveStatus = (state: ReturnType<ChatStoreHandle["getSnapshot"]>) =>
-	deriveLiveStatus({
-		streamState: state.streamState,
-		retryState: state.retryState,
-		streamError: state.streamError,
-		delayedStartup: state.delayedStartup,
-		isAwaitingFirstStreamChunk: selectIsAwaitingFirstStreamChunk(state),
-	});
+// deriveLiveStatus returns a new object on every call, but
+// useSyncExternalStore compares snapshots with Object.is(). Cache
+// the result and only produce a new reference when the inputs that
+// feed deriveLiveStatus actually change.
+const selectLiveStatus: (
+	state: ReturnType<ChatStoreHandle["getSnapshot"]>,
+) => ReturnType<typeof deriveLiveStatus> = (() => {
+	let prev: {
+		streamState: unknown;
+		retryState: unknown;
+		streamError: unknown;
+		delayedStartup: unknown;
+		isAwaitingFirstStreamChunk: unknown;
+	} | null = null;
+	let cached: ReturnType<typeof deriveLiveStatus> | null = null;
+
+	return (state) => {
+		const isAwaitingFirstStreamChunk =
+			selectIsAwaitingFirstStreamChunk(state);
+		if (
+			prev !== null &&
+			cached !== null &&
+			prev.streamState === state.streamState &&
+			prev.retryState === state.retryState &&
+			prev.streamError === state.streamError &&
+			prev.delayedStartup === state.delayedStartup &&
+			prev.isAwaitingFirstStreamChunk === isAwaitingFirstStreamChunk
+		) {
+			return cached;
+		}
+		prev = {
+			streamState: state.streamState,
+			retryState: state.retryState,
+			streamError: state.streamError,
+			delayedStartup: state.delayedStartup,
+			isAwaitingFirstStreamChunk,
+		};
+		cached = deriveLiveStatus({
+			streamState: state.streamState,
+			retryState: state.retryState,
+			streamError: state.streamError,
+			delayedStartup: state.delayedStartup,
+			isAwaitingFirstStreamChunk,
+		});
+		return cached;
+	};
+})();
 
 const isChatMessage = (
 	message: TypesGen.ChatMessage | undefined,
