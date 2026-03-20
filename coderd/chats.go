@@ -3296,8 +3296,8 @@ func buildUIMessagesResponse(rows []database.GetChatUIMessagesRow, limit int, ch
 	}
 
 	// Build flat message list and working blocks.
-	var messages []codersdk.ChatMessage
-	var workingBlocks []codersdk.ChatUIWorkingBlock
+	messages := []codersdk.ChatMessage{}
+	workingBlocks := []codersdk.ChatUIWorkingBlock{}
 
 	for _, turnID := range turnOrder {
 		t := turns[turnID]
@@ -3345,9 +3345,10 @@ func buildUIMessagesResponse(rows []database.GetChatUIMessagesRow, limit int, ch
 	}
 
 	return codersdk.ChatUIMessagesResponse{
-		Messages:      messages,
-		WorkingBlocks: workingBlocks,
-		HasMore:       hasMore,
+		Messages:       messages,
+		WorkingBlocks:  workingBlocks,
+		QueuedMessages: []codersdk.ChatQueuedMessage{},
+		HasMore:        hasMore,
 	}
 }
 
