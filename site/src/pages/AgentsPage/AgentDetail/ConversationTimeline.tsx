@@ -1070,15 +1070,31 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 												hideToolBlocks={shouldHideTools}
 											/>
 										)}
-										{workingBlock && (
-											<WorkingBlock
-												startedAt={workingBlock.started_at}
-												endedAt={workingBlock.ended_at}
-												isActive={
-													isActive && !workingBlock.ended_at
-												}
-											/>
-										)}								</Fragment>
+									{workingBlock && (
+										<WorkingBlock
+											startedAt={workingBlock.started_at}
+											endedAt={workingBlock.ended_at}
+											isActive={
+												isActive && !workingBlock.ended_at
+											}
+										>
+											{/* Render hidden interior messages when expanded. */}
+											{(() => {
+												const interior = parsedMessages
+													.filter(({ message: m }) => hiddenByWorkingBlock.has(m.id)
+														&& m.id > workingBlock.after_message_id
+														&& (workingBlock.before_message_id === 0 || m.id < workingBlock.before_message_id));
+												if (interior.length === 0) return null;
+												return interior.map(({ message: m, parsed: p }) => (
+													<ChatMessageItem
+														key={m.id}
+														message={m}
+														parsed={p}
+														urlTransform={urlTransform}
+													/>
+												));
+											})()}
+										</WorkingBlock>										)}								</Fragment>
 							);
 						})}					{shouldRenderStreamAfterMessages && !streamHasToolCalls && (
 						<StreamingOutput
