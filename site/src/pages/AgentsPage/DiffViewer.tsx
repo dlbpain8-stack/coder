@@ -240,6 +240,10 @@ function loadCollapsedFiles(storageKey: string): Set<string> {
 	return new Set();
 }
 
+// NOTE: Each storageKey gets its own localStorage entry and old
+// entries are never pruned. For `remote-${chatId}` this grows as
+// new chats are created. A future improvement could add LRU
+// eviction or cap the number of stored keys.
 function saveCollapsedFiles(storageKey: string, files: Set<string>): void {
 	localStorage.setItem(
 		`${COLLAPSED_FILES_KEY_PREFIX}.${storageKey}`,
@@ -613,6 +617,7 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(() =>
 		storageKey ? loadCollapsedFiles(storageKey) : new Set(),
 	);
+	const collapsedFilesRef = useRef(collapsedFiles);
 
 	const toggleFileCollapsed = useCallback(
 		(fileName: string) => {
@@ -626,6 +631,7 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 				if (storageKey) {
 					saveCollapsedFiles(storageKey, next);
 				}
+				collapsedFilesRef.current = next;
 				return next;
 			});
 		},
@@ -762,17 +768,16 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 		() =>
 			new Map(
 				sortedFiles.map((f) => {
-					const isCollapsed = collapsedFiles.has(f.name);
 					const cb = () => (
 						<CollapseChevron
-							collapsed={isCollapsed}
+							collapsed={collapsedFilesRef.current.has(f.name)}
 							onToggle={() => toggleFileCollapsed(f.name)}
 						/>
 					);
 					return [f.name, cb] as const;
 				}),
 			),
-		[sortedFiles, collapsedFiles, toggleFileCollapsed],
+		[sortedFiles, toggleFileCollapsed],
 	);
 
 	// ---------------------------------------------------------------
@@ -891,7 +896,7 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	const handleFileClick = useCallback(
 		(name: string) => {
 			// Auto-expand if collapsed so the user sees the diff.
-			if (collapsedFiles.has(name)) {
+			if (collapsedFilesRef.current.has(name)) {
 				toggleFileCollapsed(name);
 			}
 			const el = fileRefs.current.get(name);
@@ -900,7 +905,7 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 				setActiveFile(name);
 			}
 		},
-		[collapsedFiles, toggleFileCollapsed],
+		[toggleFileCollapsed],
 	);
 
 	// Scroll to a file programmatically when the parent sets
@@ -909,7 +914,7 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	useEffect(() => {
 		if (scrollToFile) {
 			// Auto-expand if collapsed.
-			if (collapsedFiles.has(scrollToFile)) {
+			if (collapsedFilesRef.current.has(scrollToFile)) {
 				toggleFileCollapsed(scrollToFile);
 			}
 			const el = fileRefs.current.get(scrollToFile);
@@ -919,12 +924,7 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 			}
 			onScrollToFileComplete?.();
 		}
-	}, [
-		scrollToFile,
-		onScrollToFileComplete,
-		collapsedFiles,
-		toggleFileCollapsed,
-	]);
+	}, [scrollToFile, onScrollToFileComplete, toggleFileCollapsed]);
 
 	// ---------------------------------------------------------------
 	// Viewport height for the last-file min-height trick: setting
