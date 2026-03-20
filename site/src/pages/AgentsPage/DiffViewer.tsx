@@ -4,7 +4,8 @@ import type {
 	FileDiffMetadata,
 	SelectedLineRange,
 } from "@pierre/diffs";
-import { FileDiff } from "@pierre/diffs/react";
+import { Virtualizer as VirtualizerClass } from "@pierre/diffs";
+import { FileDiff, VirtualizerContext } from "@pierre/diffs/react";
 import { ErrorAlert } from "components/Alert/ErrorAlert";
 import {
 	DIFFS_FONT_STYLE,
@@ -527,6 +528,14 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";
 
+	// Virtualizer instance for intra-file line-level virtualization.
+	// Each FileDiff that detects this context will use
+	// VirtualizedFileDiff under the hood, only rendering lines
+	// within (and slightly beyond) the visible scroll window.
+	const [virtualizer] = useState(() =>
+		typeof window !== "undefined" ? new VirtualizerClass() : undefined,
+	);
+
 	const diffOptions = useMemo(() => {
 		const base = getDiffViewerOptions(isDark);
 		return {
@@ -790,29 +799,51 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	// Viewport height for the last-file min-height trick: setting
 	// min-height on the last file wrapper lets CSS handle the
 	// "be at least viewport-tall" logic, removing the need for a
-	// separate spacer div and a second ResizeObserver. Uses a ref
-	// callback (same pattern as containerRef) so the measurement
-	// lands during commit — before useEffect-based scroll logic.
+	// separate spacer div and a second ResizeObserver.
+	//
+	// The ref callback is placed on a content div *inside* the
+	// Radix ScrollArea, then walks up the DOM with closest() to
+	// locate the actual scroll viewport. This matters because
+	// children's refs fire before parents' (bottom-up during
+	// commit), so every VirtualizedFileDiff instance has already
+	// been queued via virtualizer.connect() → connectQueue by the
+	// time this ref fires and calls virtualizer.setup(), which
+	// drains the queue in one pass. Placing the ref on the
+	// ScrollArea root or using useEffect would break this
+	// ordering and leave instances disconnected.
 	// ---------------------------------------------------------------
 	const [viewportHeight, setViewportHeight] = useState(0);
-	const scrollAreaRef = useCallback((node: HTMLElement | null) => {
-		const vp = node?.querySelector<HTMLElement>(
-			"[data-radix-scroll-area-viewport]",
-		);
-		diffViewportRef.current = vp ?? null;
+	const diffScrollRef = useCallback(
+		(node: HTMLDivElement | null) => {
+			if (!node) {
+				diffViewportRef.current = null;
+				virtualizer?.cleanUp();
+				return;
+			}
 
-		if (!vp) return;
+			// Walk up to the Radix ScrollArea viewport — the real
+			// overflow:scroll container the virtualizer must own.
+			const viewport = node.closest<HTMLElement>(
+				"[data-radix-scroll-area-viewport]",
+			);
+			if (!viewport) return;
 
-		setViewportHeight(vp.clientHeight);
-		const ro = new ResizeObserver(([entry]) => {
-			setViewportHeight(entry.contentRect.height);
-		});
-		ro.observe(vp);
-		return () => {
-			ro.disconnect();
-			diffViewportRef.current = null;
-		};
-	}, []);
+			diffViewportRef.current = viewport;
+			virtualizer?.setup(viewport);
+
+			setViewportHeight(viewport.clientHeight);
+			const ro = new ResizeObserver(([entry]) => {
+				setViewportHeight(entry.contentRect.height);
+			});
+			ro.observe(viewport);
+			return () => {
+				ro.disconnect();
+				virtualizer?.cleanUp();
+				diffViewportRef.current = null;
+			};
+		},
+		[virtualizer],
+	);
 
 	// ---------------------------------------------------------------
 	// Loading state
@@ -880,46 +911,49 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 							</nav>
 						</ScrollArea>
 					)}
-					{/* Diff list */}
+					{/* Diff list — ScrollArea provides the overlay
+						     scrollbar. The virtualizer is set up on the
+						     Radix viewport found via closest() in the
+						     diffScrollRef callback below. */}
 					<ScrollArea
 						className={cn(
 							"min-w-0 flex-1",
 							showTree &&
 								"border-0 border-l border-t border-solid border-border-default rounded-tl-md",
 						)}
-						scrollBarClassName="w-1.5"
-						viewportClassName="[&>div]:!block"
-						ref={scrollAreaRef}
+						scrollBarClassName="w-1"
 					>
-						<div className="min-w-0 text-xs">
-							{sortedFiles.map((fileDiff, i) => {
-								const isLast = i === sortedFiles.length - 1;
-								return (
-									<div
-										key={fileDiff.name}
-										ref={(el) => setFileRef(fileDiff.name, el)}
-										style={isLast ? { minHeight: viewportHeight } : undefined}
-									>
-										<LazyFileDiff
-											fileDiff={fileDiff}
-											options={
-												perFileOptions?.get(fileDiff.name) ?? fileOptions
-											}
-											lineAnnotations={perFileAnnotations?.get(fileDiff.name)}
-											renderAnnotation={renderAnnotation}
-											selectedLines={
-												perFileSelectedLines?.get(fileDiff.name) ?? null
-											}
-										/>
-										{isLast && (
-											<div className="flex items-center justify-center py-4 text-xs text-content-secondary">
-												{`${sortedFiles.length} ${sortedFiles.length === 1 ? "file" : "files"} changed`}
-											</div>
-										)}
-									</div>
-								);
-							})}
-						</div>
+						<VirtualizerContext.Provider value={virtualizer}>
+							<div ref={diffScrollRef} className="min-w-0 text-xs">
+								{sortedFiles.map((fileDiff, i) => {
+									const isLast = i === sortedFiles.length - 1;
+									return (
+										<div
+											key={fileDiff.name}
+											ref={(el) => setFileRef(fileDiff.name, el)}
+											style={isLast ? { minHeight: viewportHeight } : undefined}
+										>
+											<LazyFileDiff
+												fileDiff={fileDiff}
+												options={
+													perFileOptions?.get(fileDiff.name) ?? fileOptions
+												}
+												lineAnnotations={perFileAnnotations?.get(fileDiff.name)}
+												renderAnnotation={renderAnnotation}
+												selectedLines={
+													perFileSelectedLines?.get(fileDiff.name) ?? null
+												}
+											/>
+											{isLast && (
+												<div className="flex items-center justify-center py-4 text-xs text-content-secondary">
+													{`${sortedFiles.length} ${sortedFiles.length === 1 ? "file" : "files"} changed`}
+												</div>
+											)}
+										</div>
+									);
+								})}
+							</div>
+						</VirtualizerContext.Provider>
 					</ScrollArea>
 				</div>
 			)}
