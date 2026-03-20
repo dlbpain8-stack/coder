@@ -1,3 +1,36 @@
+export type PasteCommandEvent = ClipboardEvent | InputEvent | KeyboardEvent;
+
+/**
+ * Returns clipboard-style data transfer content from the different event
+ * shapes Lexical uses for paste commands.
+ */
+export function getPasteDataTransfer(
+	event: PasteCommandEvent,
+): DataTransfer | null {
+	if ("clipboardData" in event && event.clipboardData) {
+		return event.clipboardData;
+	}
+	if ("dataTransfer" in event && event.dataTransfer) {
+		return event.dataTransfer;
+	}
+	return null;
+}
+
+/**
+ * Extracts plain text from a paste command, including beforeinput-based
+ * plain-text paste shortcuts such as Cmd/Ctrl+Shift+V.
+ */
+export function getPastedPlainText(
+	event: PasteCommandEvent,
+	dataTransfer?: DataTransfer | null,
+): string {
+	const text = dataTransfer?.getData("text/plain");
+	if (text) {
+		return text;
+	}
+	return "data" in event && typeof event.data === "string" ? event.data : "";
+}
+
 /**
  * Determines whether a pasted text should be treated as a file
  * attachment rather than inline editor content.

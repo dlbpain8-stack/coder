@@ -1,5 +1,62 @@
 import { describe, expect, it } from "vitest";
-import { createPasteFile, isLargePaste } from "./pasteHelpers";
+import {
+	createPasteFile,
+	getPasteDataTransfer,
+	getPastedPlainText,
+	isLargePaste,
+	type PasteCommandEvent,
+} from "./pasteHelpers";
+
+describe("getPasteDataTransfer", () => {
+	it("prefers clipboardData from clipboard events", () => {
+		const clipboardData = {
+			getData: () => "from clipboard",
+			files: [],
+		} as unknown as DataTransfer;
+		const event = {
+			clipboardData,
+		} as PasteCommandEvent;
+		expect(getPasteDataTransfer(event)).toBe(clipboardData);
+	});
+
+	it("falls back to dataTransfer for beforeinput paste events", () => {
+		const dataTransfer = {
+			getData: () => "from beforeinput",
+			files: [],
+		} as unknown as DataTransfer;
+		const event = {
+			dataTransfer,
+		} as PasteCommandEvent;
+		expect(getPasteDataTransfer(event)).toBe(dataTransfer);
+	});
+});
+
+describe("getPastedPlainText", () => {
+	it("reads plain text from clipboard data when available", () => {
+		const dataTransfer = {
+			getData: (type: string) => (type === "text/plain" ? "clipboard" : ""),
+		} as unknown as DataTransfer;
+		const event = {
+			clipboardData: dataTransfer,
+		} as PasteCommandEvent;
+		expect(getPastedPlainText(event, dataTransfer)).toBe("clipboard");
+	});
+
+	it("falls back to InputEvent.data for plain-text paste shortcuts", () => {
+		const event = {
+			data: "paste as plain text",
+		} as PasteCommandEvent;
+		expect(getPastedPlainText(event, null)).toBe("paste as plain text");
+	});
+
+	it("returns empty string when no plain text is available", () => {
+		const dataTransfer = {
+			getData: () => "",
+		} as unknown as DataTransfer;
+		const event = {} as PasteCommandEvent;
+		expect(getPastedPlainText(event, dataTransfer)).toBe("");
+	});
+});
 
 describe("isLargePaste", () => {
 	it("returns false for short single-line text", () => {

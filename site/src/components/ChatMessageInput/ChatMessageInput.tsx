@@ -34,7 +34,10 @@ import {
 import { cn } from "utils/cn";
 import {
 	createPasteFile,
+	getPasteDataTransfer,
+	getPastedPlainText,
 	isLargePaste,
+	type PasteCommandEvent,
 } from "../../pages/AgentsPage/utils/pasteHelpers";
 import {
 	$createFileReferenceNode,
@@ -67,6 +70,8 @@ const DisableFormattingPlugin: FC = memo(function DisableFormattingPlugin() {
 // Intercepts paste events and inserts clipboard content as plain text,
 // stripping any rich-text formatting. Image files and large pasted text
 // are forwarded to the parent via the onFilePaste callback instead.
+// Lexical dispatches PASTE_COMMAND from both native paste events and
+// beforeinput-based plain-text paste shortcuts such as Cmd/Ctrl+Shift+V.
 const PasteSanitizationPlugin: FC<{
 	onFilePaste?: (file: File) => void;
 }> = memo(function PasteSanitizationPlugin({ onFilePaste }) {
@@ -75,16 +80,15 @@ const PasteSanitizationPlugin: FC<{
 	useEffect(() => {
 		return editor.registerCommand(
 			PASTE_COMMAND,
-			(event: ClipboardEvent | null) => {
+			(event: PasteCommandEvent | null) => {
 				if (!event) return false;
-				const clipboardData = event.clipboardData;
-				if (!clipboardData) return false;
+				const dataTransfer = getPasteDataTransfer(event);
 
 				// Check for image files in the clipboard (e.g. pasted
 				// screenshots). Forward them to the parent via callback
 				// instead of inserting text.
-				if (onFilePaste && clipboardData.files.length > 0) {
-					const images = Array.from(clipboardData.files).filter((f) =>
+				if (onFilePaste && dataTransfer?.files.length) {
+					const images = Array.from(dataTransfer.files).filter((f) =>
 						f.type.startsWith("image/"),
 					);
 					if (images.length > 0) {
@@ -96,7 +100,7 @@ const PasteSanitizationPlugin: FC<{
 					}
 				}
 
-				const text = clipboardData.getData("text/plain");
+				const text = getPastedPlainText(event, dataTransfer);
 				if (!text) return false;
 
 				if (onFilePaste && isLargePaste(text)) {
