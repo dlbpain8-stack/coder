@@ -33,6 +33,10 @@ import {
 } from "react";
 import { cn } from "utils/cn";
 import {
+	createPasteFile,
+	isLargePaste,
+} from "../../pages/AgentsPage/utils/pasteHelpers";
+import {
 	$createFileReferenceNode,
 	FileReferenceNode,
 } from "./FileReferenceNode";
@@ -61,8 +65,8 @@ const DisableFormattingPlugin: FC = memo(function DisableFormattingPlugin() {
 });
 
 // Intercepts paste events and inserts clipboard content as plain text,
-// stripping any rich-text formatting. Image files are forwarded to
-// the parent via the onFilePaste callback instead of being inserted.
+// stripping any rich-text formatting. Image files and large pasted text
+// are forwarded to the parent via the onFilePaste callback instead.
 const PasteSanitizationPlugin: FC<{
 	onFilePaste?: (file: File) => void;
 }> = memo(function PasteSanitizationPlugin({ onFilePaste }) {
@@ -94,6 +98,12 @@ const PasteSanitizationPlugin: FC<{
 
 				const text = clipboardData.getData("text/plain");
 				if (!text) return false;
+
+				if (onFilePaste && isLargePaste(text)) {
+					event.preventDefault();
+					onFilePaste(createPasteFile(text));
+					return true;
+				}
 
 				event.preventDefault();
 
