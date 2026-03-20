@@ -177,7 +177,7 @@ const TextAttachmentButton = memo<{
 				}
 			}}
 		>
-			<FileTextIcon className="mt-0.5 size-icon-sm shrink-0" />
+			<FileTextIcon className="mt-0.5 size-icon-sm shrink-0 text-content-secondary" />
 			<span className="line-clamp-2 min-w-0 font-mono text-xs text-content-secondary">
 				{formatTextAttachmentPreview(content)}
 			</span>
