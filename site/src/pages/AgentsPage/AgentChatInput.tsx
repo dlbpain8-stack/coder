@@ -19,6 +19,7 @@ import {
 	AlertTriangleIcon,
 	ArrowUpIcon,
 	CheckIcon,
+	ClipboardPasteIcon,
 	ImageIcon,
 	MicIcon,
 	PencilIcon,
@@ -264,6 +265,7 @@ export const AttachmentPreview = memo<{
 	onPreview?: (url: string) => void;
 	textContents?: Map<File, string>;
 	onTextPreview?: (content: string, fileName: string) => void;
+	onInlineText?: (index: number) => void;
 }>(
 	({
 		attachments,
@@ -273,6 +275,7 @@ export const AttachmentPreview = memo<{
 		onPreview,
 		textContents,
 		onTextPreview,
+		onInlineText,
 	}) => {
 		if (attachments.length === 0) return null;
 
@@ -316,6 +319,16 @@ export const AttachmentPreview = memo<{
 								<div className="absolute inset-0 flex items-center justify-center rounded-md bg-overlay">
 									<Spinner className="h-5 w-5 text-white" loading />
 								</div>
+							)}
+							{file.type === "text/plain" && textContent && (
+								<button
+									type="button"
+									onClick={() => onInlineText?.(index)}
+									className="absolute -bottom-2 -right-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-primary text-content-secondary shadow-sm opacity-0 transition-opacity hover:bg-surface-secondary hover:text-content-primary group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
+									aria-label="Paste inline"
+								>
+									<ClipboardPasteIcon className="h-3.5 w-3.5" />
+								</button>
 							)}
 							{uploadState?.status === "error" && (
 								<Tooltip>
@@ -446,6 +459,18 @@ export const AgentChatInput = memo<AgentChatInputProps>(
 				onAttach?.([file]);
 			},
 			[onAttach],
+		);
+
+		const handleInlineText = useCallback(
+			(index: number) => {
+				const file = attachments[index];
+				if (!file) return;
+				const content = textContents?.get(file);
+				if (!content) return;
+				internalRef.current?.insertText(content);
+				onRemoveAttachment?.(index);
+			},
+			[attachments, textContents, onRemoveAttachment],
 		);
 
 		// Drag-and-drop support for image files.
@@ -693,6 +718,7 @@ export const AgentChatInput = memo<AgentChatInputProps>(
 							onPreview={setPreviewImage}
 							textContents={textContents}
 							onTextPreview={(content) => setPreviewText(content)}
+							onInlineText={handleInlineText}
 						/>
 					)}
 					<ChatMessageInput
