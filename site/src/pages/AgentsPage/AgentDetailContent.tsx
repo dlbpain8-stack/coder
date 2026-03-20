@@ -1,7 +1,7 @@
 import type * as TypesGen from "api/typesGenerated";
 import type { ModelSelectorOption } from "components/ai-elements";
 import { useDashboard } from "modules/dashboard/useDashboard";
-import { type FC, useEffect, useMemo } from "react";
+import { type FC, Profiler, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import type { UrlTransform } from "streamdown";
 import {
@@ -29,6 +29,7 @@ import {
 	parseMessagesWithMergedTools,
 } from "./AgentDetail/messageParsing";
 import { buildStreamTools } from "./AgentDetail/streamState";
+import { useOnRenderProfiler } from "./AgentDetail/useOnRenderProfiler";
 import type { ChatDetailError } from "./usageLimitMessage";
 import { useFileAttachments } from "./useFileAttachments";
 
@@ -71,6 +72,7 @@ export const AgentDetailTimeline: FC<AgentDetailTimelineProps> = ({
 		selectSubagentStatusOverrides,
 	);
 	const retryState = useChatSelector(store, selectRetryState);
+	const onRenderProfiler = useOnRenderProfiler();
 
 	const messages = useMemo(
 		() =>
@@ -108,23 +110,25 @@ export const AgentDetailTimeline: FC<AgentDetailTimelineProps> = ({
 	const hasStreamOutput = Boolean(streamState) || isAwaitingFirstStreamChunk;
 
 	return (
-		<ConversationTimeline
-			isEmpty={messages.length === 0}
-			parsedMessages={parsedMessages}
-			hasStreamOutput={hasStreamOutput}
-			streamState={streamState}
-			streamTools={streamTools}
-			subagentTitles={subagentTitles}
-			subagentStatusOverrides={subagentStatusOverrides}
-			retryState={retryState}
-			isAwaitingFirstStreamChunk={isAwaitingFirstStreamChunk}
-			detailError={detailError}
-			onOpenAnalytics={onOpenAnalytics}
-			onEditUserMessage={onEditUserMessage}
-			editingMessageId={editingMessageId}
-			savingMessageId={savingMessageId}
-			urlTransform={urlTransform}
-		/>
+		<Profiler id="AgentChat" onRender={onRenderProfiler}>
+			<ConversationTimeline
+				isEmpty={messages.length === 0}
+				parsedMessages={parsedMessages}
+				hasStreamOutput={hasStreamOutput}
+				streamState={streamState}
+				streamTools={streamTools}
+				subagentTitles={subagentTitles}
+				subagentStatusOverrides={subagentStatusOverrides}
+				retryState={retryState}
+				isAwaitingFirstStreamChunk={isAwaitingFirstStreamChunk}
+				detailError={detailError}
+				onOpenAnalytics={onOpenAnalytics}
+				onEditUserMessage={onEditUserMessage}
+				editingMessageId={editingMessageId}
+				savingMessageId={savingMessageId}
+				urlTransform={urlTransform}
+			/>
+		</Profiler>
 	);
 };
 
