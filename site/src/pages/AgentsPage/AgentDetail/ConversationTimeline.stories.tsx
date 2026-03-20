@@ -574,9 +574,13 @@ export const DelayedFirstChunk: Story = {
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		expect(
-			canvas.getByText(/response startup is taking longer than expected/i),
-		).toBeVisible();
+		const matches = canvas.getAllByText(
+			/response startup is taking longer than expected/i,
+		);
+		expect(matches.length).toBeGreaterThanOrEqual(1);
+		expect(matches.some((el) => el.closest("[aria-hidden]") === null)).toBe(
+			true,
+		);
 		expect(
 			canvas.queryByRole("heading", { name: /retrying request/i }),
 		).not.toBeInTheDocument();
