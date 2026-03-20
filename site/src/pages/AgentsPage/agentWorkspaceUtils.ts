@@ -22,7 +22,7 @@ export function isWorkspaceAutoCreated(
 export function shouldNavigateAfterArchive(
 	activeChatId: string | undefined,
 	archivedChatId: string,
-	activeRootChatId?: string | undefined,
+	activeRootChatId?: string,
 ): boolean {
 	if (activeChatId === archivedChatId) return true;
 	// The active chat is a sub-agent rooted at the archived parent.

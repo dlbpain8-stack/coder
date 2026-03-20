@@ -287,22 +287,25 @@ const AgentsPage: FC = () => {
 							?.created_at,
 				);
 				if (action === "proceed") {
-					// Snapshot the active chat's root_chat_id now while
-					// the cache is guaranteed populated. By the time
-					// onSettled fires the WebSocket handler may have
-					// already evicted it.
-					const activeRootChatId = readInfiniteChatsCache(queryClient)?.find(
-						(c) => c.id === activeChatIDRef.current,
-					)?.root_chat_id;
 					archiveAndDeleteMutation.mutate(
 						{ chatId, workspaceId },
 						{
 							onSettled: () => {
+								const activeChatId = activeChatIDRef.current;
 								if (
 									shouldNavigateAfterArchive(
-										activeChatIDRef.current,
+										activeChatId,
 										chatId,
-										activeRootChatId,
+										// Read root_chat_id from the per-chat
+										// cache, which survives WebSocket eviction
+										// of sub-agents (only the parent's chatKey
+										// is removed). Must be read at settle time
+										// so it reflects the user's current location.
+										activeChatId
+											? queryClient.getQueryData<TypesGen.Chat>(
+													chatKey(activeChatId),
+												)?.root_chat_id
+											: undefined,
 									)
 								) {
 									navigate("/agents");
@@ -322,19 +325,18 @@ const AgentsPage: FC = () => {
 	const handleConfirmArchiveAndDelete = useCallback(() => {
 		if (pendingArchiveAndDelete && !isArchiving) {
 			const { chatId: archivedChatId } = pendingArchiveAndDelete;
-			// Snapshot root_chat_id eagerly — same rationale as
-			// the other call site above.
-			const activeRootChatId = readInfiniteChatsCache(queryClient)?.find(
-				(c) => c.id === activeChatIDRef.current,
-			)?.root_chat_id;
 			archiveAndDeleteMutation.mutate(pendingArchiveAndDelete, {
 				onSettled: () => {
 					setPendingArchiveAndDelete(null);
+					const activeChatId = activeChatIDRef.current;
 					if (
 						shouldNavigateAfterArchive(
-							activeChatIDRef.current,
+							activeChatId,
 							archivedChatId,
-							activeRootChatId,
+							activeChatId
+								? queryClient.getQueryData<TypesGen.Chat>(chatKey(activeChatId))
+										?.root_chat_id
+								: undefined,
 						)
 					) {
 						navigate("/agents");
