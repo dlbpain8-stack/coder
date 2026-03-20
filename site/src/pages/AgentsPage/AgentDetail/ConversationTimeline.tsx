@@ -160,7 +160,7 @@ const TextAttachmentButton = memo<{
 		<button
 			type="button"
 			aria-label="View text attachment"
-			className="inline-flex max-w-sm items-start gap-2 rounded-md bg-surface-tertiary px-3 py-2 text-left transition-colors hover:bg-surface-quaternary"
+			className="inline-flex max-w-sm items-start gap-2 rounded-md border-0 bg-surface-tertiary px-3 py-2 text-left transition-colors hover:bg-surface-quaternary"
 			onClick={async (e) => {
 				e.stopPropagation();
 				if (content !== null) {

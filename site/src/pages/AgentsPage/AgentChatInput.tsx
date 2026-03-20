@@ -300,7 +300,7 @@ export const AttachmentPreview = memo<{
 							) : file.type === "text/plain" && textContent ? (
 								<button
 									type="button"
-									className="flex h-16 w-28 flex-col items-start justify-start overflow-hidden rounded-md bg-surface-tertiary p-2 text-left transition-colors hover:bg-surface-quaternary"
+									className="flex h-16 w-28 flex-col items-start justify-start overflow-hidden rounded-md border-0 bg-surface-tertiary p-2 text-left transition-colors hover:bg-surface-quaternary"
 									onClick={() => onTextPreview?.(textContent, file.name)}
 								>
 									<span className="line-clamp-3 w-full font-mono text-2xs text-content-secondary">

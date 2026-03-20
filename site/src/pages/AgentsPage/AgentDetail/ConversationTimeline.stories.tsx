@@ -25,6 +25,18 @@ const TEXT_ATTACHMENT_RESPONSES = new Map<string, string>([
 		"storybook-text-only",
 		"Runbook note: restart the worker after updating the queue configuration to pick up the new concurrency limits.",
 	],
+	[
+		"storybook-text-1",
+		"First context file: deployment checklist and rollback instructions for the release candidate.",
+	],
+	[
+		"storybook-text-2",
+		"Second context file: service logs showing a transient timeout while the cache warmed up.",
+	],
+	[
+		"storybook-text-3",
+		"Third context file: local development configuration overrides for reproducing the issue.",
+	],
 ]);
 
 const mockTextAttachmentFetch = () => {
@@ -211,6 +223,45 @@ export const UserMessageWithTextAttachment: Story = {
 		expect(
 			await canvas.findByText(/Quarterly revenue increased 18%/i),
 		).toBeInTheDocument();
+	},
+};
+
+export const UserMessageWithMultipleTextAttachments: Story = {
+	args: {
+		...defaultArgs,
+		parsedMessages: parseMessagesWithMergedTools([
+			{
+				...baseMessage,
+				id: 1,
+				created_at: "2025-01-15T10:00:00Z",
+				role: "user",
+				content: [
+					{ type: "text", text: "Here are several context files:" },
+					{
+						type: "file",
+						file_id: "storybook-text-1",
+						media_type: "text/plain",
+					},
+					{
+						type: "file",
+						file_id: "storybook-text-2",
+						media_type: "text/plain",
+					},
+					{
+						type: "file",
+						file_id: "storybook-text-3",
+						media_type: "text/plain",
+					},
+				],
+			},
+		]),
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const textButtons = await canvas.findAllByRole("button", {
+			name: "View text attachment",
+		});
+		expect(textButtons).toHaveLength(3);
 	},
 };
 
