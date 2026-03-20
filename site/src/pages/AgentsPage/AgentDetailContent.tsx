@@ -40,6 +40,8 @@ const isChatMessage = (
 
 interface AgentDetailTimelineProps {
 	store: ChatStoreHandle;
+	workingBlocks: readonly TypesGen.ChatUIWorkingBlock[];
+	collapsedToolCalls?: boolean;
 	persistedErrorReason: ChatDetailError | undefined;
 	onOpenAnalytics?: () => void;
 	onEditUserMessage?: (
@@ -54,6 +56,8 @@ interface AgentDetailTimelineProps {
 
 export const AgentDetailTimeline: FC<AgentDetailTimelineProps> = ({
 	store,
+	workingBlocks,
+	collapsedToolCalls,
 	persistedErrorReason,
 	onOpenAnalytics,
 	onEditUserMessage,
@@ -65,6 +69,17 @@ export const AgentDetailTimeline: FC<AgentDetailTimelineProps> = ({
 	const orderedMessageIDs = useChatSelector(store, selectOrderedMessageIDs);
 	const streamState = useChatSelector(store, selectStreamState);
 	const chatStatus = useChatSelector(store, selectChatStatus);
+
+	// Detect whether the current stream has entered the "working" phase
+	// (i.e., at least one tool call has been seen in the stream).
+	// Only active when collapsed-tool-calls mode is enabled.
+	const streamHasToolCalls = useMemo(
+		() =>
+			collapsedToolCalls &&
+			streamState !== null &&
+			Object.keys(streamState.toolCalls).length > 0,
+		[streamState, collapsedToolCalls],
+	);
 	const streamError = useChatSelector(store, selectStreamError);
 	const subagentStatusOverrides = useChatSelector(
 		store,
@@ -111,7 +126,10 @@ export const AgentDetailTimeline: FC<AgentDetailTimelineProps> = ({
 		<ConversationTimeline
 			isEmpty={messages.length === 0}
 			parsedMessages={parsedMessages}
+			workingBlocks={workingBlocks}
+			chatStatus={chatStatus ?? undefined}
 			hasStreamOutput={hasStreamOutput}
+			streamHasToolCalls={streamHasToolCalls}
 			streamState={streamState}
 			streamTools={streamTools}
 			subagentTitles={subagentTitles}

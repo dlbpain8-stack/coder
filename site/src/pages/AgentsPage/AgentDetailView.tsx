@@ -70,6 +70,12 @@ interface AgentDetailViewProps {
 	// Store handle.
 	store: ChatStoreHandle;
 
+	// Working blocks from the UI messages endpoint.
+	workingBlocks: readonly TypesGen.ChatUIWorkingBlock[];
+
+	// Whether the collapsed tool-call rendering is active.
+	collapsedToolCalls?: boolean;
+
 	// Editing state.
 	editing: EditingState;
 	pendingEditMessageId: number | null;
@@ -150,6 +156,8 @@ export const AgentDetailView: FC<AgentDetailViewProps> = ({
 	isArchived,
 	hasWorkspace,
 	store,
+	workingBlocks,
+	collapsedToolCalls,
 	editing,
 	pendingEditMessageId,
 	effectiveSelectedModel,
@@ -276,6 +284,8 @@ export const AgentDetailView: FC<AgentDetailViewProps> = ({
 					<div className="px-4">
 						<AgentDetailTimeline
 							store={store}
+							workingBlocks={workingBlocks}
+							collapsedToolCalls={collapsedToolCalls}
 							persistedErrorReason={
 								chatErrorReasons[agentId] ??
 								(chatStatus === "error" && chatRecord?.last_error

@@ -47,6 +47,7 @@ import TextareaAutosize from "react-textarea-autosize";
 import { formatTokenCount } from "utils/analytics";
 import { formatCostMicros } from "utils/currency";
 import { ChatCostSummaryView } from "./ChatCostSummaryView";
+import { getCollapsedToolCallsEnabled, setCollapsedToolCallsEnabled } from "./AgentDetail/useCollapsedToolCalls";
 import { ChatModelAdminPanel } from "./ChatModelAdminPanel/ChatModelAdminPanel";
 import { InsightsContent } from "./InsightsContent";
 import { LimitsTab } from "./LimitsTab";
@@ -378,9 +379,12 @@ export const SettingsPageContent: FC<SettingsPageContentProps> = ({
 	const isUserPromptDirty =
 		localUserEdit !== null && localUserEdit !== serverUserPrompt;
 	const desktopEnabled = desktopEnabledQuery.data?.enable_desktop ?? false;
+	const [collapsedToolCalls, setCollapsedToolCalls] = useState(
+		() => getCollapsedToolCallsEnabled(),
+	);
+
 	const isDisabled =
 		isSavingSystemPrompt || isSavingUserPrompt || isSavingDesktopEnabled;
-
 	const handleSaveSystemPrompt = useCallback(
 		(event: FormEvent) => {
 			event.preventDefault();
@@ -457,6 +461,28 @@ export const SettingsPageContent: FC<SettingsPageContentProps> = ({
 								</p>
 							)}
 						</form>
+
+						{/* ── Collapse tool calls toggle ── */}
+						<hr className="my-5 border-0 border-t border-solid border-border" />
+						<div className="space-y-2">
+							<h3 className="m-0 text-[13px] font-semibold text-content-primary">
+								Collapse tool calls
+							</h3>
+							<div className="flex items-center justify-between gap-4">
+								<p className="!mt-0.5 m-0 flex-1 text-xs text-content-secondary">
+									Show a summary &ldquo;Working&rdquo; indicator instead
+									of individual tool calls during agent turns.
+								</p>
+								<Switch
+									checked={collapsedToolCalls}
+									onCheckedChange={(checked) => {
+										setCollapsedToolCallsEnabled(checked);
+										setCollapsedToolCalls(checked);
+									}}
+									aria-label="Collapse tool calls"
+								/>
+							</div>
+						</div>
 
 						{/* ── Admin system prompt (admin only) ── */}
 						{canSetSystemPrompt && (

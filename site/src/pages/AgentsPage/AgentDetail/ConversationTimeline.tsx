@@ -9,6 +9,7 @@ import {
 	Tool,
 } from "components/ai-elements";
 import { WebSearchSources } from "components/ai-elements/tool";
+import { WorkingBlock } from "components/ai-elements/WorkingBlock";
 import { Button } from "components/Button/Button";
 import { FileReferenceChip } from "components/ChatMessageInput/FileReferenceNode";
 import { Spinner } from "components/Spinner/Spinner";
@@ -24,6 +25,7 @@ import {
 	memo,
 	type ReactNode,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -260,6 +262,7 @@ const ChatMessageItem = memo<{
 	// that fades text out toward the bottom. Used by the sticky
 	// overlay to indicate truncated content.
 	fadeFromBottom?: boolean;
+	hideToolBlocks?: boolean;
 	urlTransform?: UrlTransform;
 }>(
 	({
@@ -270,6 +273,7 @@ const ChatMessageItem = memo<{
 		savingMessageId,
 		isAfterEditingMessage = false,
 		fadeFromBottom = false,
+		hideToolBlocks = false,
 		urlTransform,
 	}) => {
 		const isUser = message.role === "user";
@@ -319,15 +323,19 @@ const ChatMessageItem = memo<{
 			role: isUser ? "user" : "assistant",
 		};
 		const { elements: orderedBlocks, renderedToolIDs } = renderBlockList({
-			blocks: parsed.blocks,
+			blocks: hideToolBlocks
+				? parsed.blocks.filter(
+						(b) => b.type === "response" || b.type === "thinking",
+					)
+				: parsed.blocks,
 			toolByID,
 			keyPrefix: String(message.id),
 			onImageClick: setPreviewImage,
 			urlTransform,
 		});
-		const remainingTools = parsed.tools.filter(
-			(tool) => !renderedToolIDs.has(tool.id),
-		);
+		const remainingTools = hideToolBlocks
+			? []
+			: parsed.tools.filter((tool) => !renderedToolIDs.has(tool.id));
 
 		return (
 			<div
@@ -845,11 +853,14 @@ const StickyUserMessage: FC<{
 interface ConversationTimelineProps {
 	isEmpty: boolean;
 	parsedMessages: readonly ParsedMessageEntry[];
+	workingBlocks?: readonly TypesGen.ChatUIWorkingBlock[];
+	chatStatus?: TypesGen.ChatStatus;
 	hasStreamOutput: boolean;
 	streamState: StreamState | null;
 	streamTools: readonly MergedTool[];
 	subagentTitles: Map<string, string>;
 	subagentStatusOverrides: Map<string, TypesGen.ChatStatus>;
+	streamHasToolCalls?: boolean;
 	retryState?: { attempt: number; error: string } | null;
 	isAwaitingFirstStreamChunk: boolean;
 	detailError?: ChatDetailError | null;
@@ -867,11 +878,14 @@ interface ConversationTimelineProps {
 export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 	isEmpty,
 	parsedMessages,
+	workingBlocks,
+	chatStatus,
 	hasStreamOutput,
 	streamState,
 	streamTools,
 	subagentTitles,
 	subagentStatusOverrides,
+	streamHasToolCalls,
 	retryState,
 	isAwaitingFirstStreamChunk,
 	detailError,
@@ -886,6 +900,102 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 	const isUsageLimitError = detailError?.kind === "usage-limit";
 	const showUsageAction = onOpenAnalytics !== undefined && isUsageLimitError;
 
+	// Track when the stream first enters the working phase so the
+	// WorkingBlock timer starts from the right moment.
+	const workingStartRef = useRef<string | null>(null);
+	if (streamHasToolCalls && !workingStartRef.current) {
+		workingStartRef.current = new Date().toISOString();
+	}
+	if (!streamHasToolCalls) {
+		workingStartRef.current = null;
+	}
+
+		// Map working blocks by the message ID they follow.
+		// Includes REST-provided blocks for historical turns and a
+		// synthetic block for the current turn when its messages are
+		// already in the store (from WebSocket durable events) but
+		// the REST data hasn't refreshed yet.
+		const workingBlockAfterMessage = useMemo(() => {
+			const map = new Map<number, TypesGen.ChatUIWorkingBlock>();
+			for (const wb of workingBlocks ?? []) {
+				map.set(wb.after_message_id, wb);
+			}
+
+			// Build a synthetic working block for the current turn when
+			// the store has tool-call messages but REST hasn't caught up.
+			// This avoids a flash of interior messages between stream
+			// clearing and REST refetch.
+			if (parsedMessages.length > 0) {
+				let lastUserIdx = -1;
+				for (let i = parsedMessages.length - 1; i >= 0; i--) {
+					if (parsedMessages[i].message.role === "user") {
+						lastUserIdx = i;
+						break;
+					}
+				}
+				if (lastUserIdx >= 0) {
+					const turnMsgs = parsedMessages.slice(lastUserIdx + 1);
+					const firstAssistant = turnMsgs[0];
+					const hasTools = turnMsgs.some(
+						({ parsed }) => parsed.toolCalls.length > 0,
+					);
+					// Only add synthetic block if the turn has tools AND
+					// no REST working block covers it yet.
+					if (
+						hasTools &&
+						firstAssistant &&
+						!map.has(firstAssistant.message.id)
+					) {
+						// The final text message is the last assistant in
+						// the turn with no tool calls.
+						const lastPureText = [...turnMsgs]
+							.reverse()
+							.find(
+								({ message, parsed }) =>
+									message.role === "assistant" &&
+									parsed.toolCalls.length === 0 &&
+									parsed.markdown.length > 0,
+							);
+						const interiorCount = turnMsgs.length
+							- 1 // first assistant (boundary)
+							- (lastPureText ? 1 : 0); // final text (boundary)
+
+						map.set(firstAssistant.message.id, {
+							after_message_id: firstAssistant.message.id,
+							before_message_id: lastPureText?.message.id ?? 0,
+							started_at: firstAssistant.message.created_at,
+							ended_at: lastPureText
+								? lastPureText.message.created_at
+								: undefined,
+							message_count: Math.max(interiorCount, 0),
+						});
+					}
+				}
+			}
+
+			return map;
+		}, [workingBlocks, parsedMessages]);
+
+			// Build a set of message IDs that fall inside a working block's
+			// range and should be hidden from the timeline. Single O(n)
+			// pass — each message checked against the small interval list.
+			const hiddenByWorkingBlock = useMemo(() => {
+				const hidden = new Set<number>();
+				if (workingBlockAfterMessage.size === 0) return hidden;
+				const ranges = [...workingBlockAfterMessage.values()].map((wb) => ({
+					after: wb.after_message_id,
+					before: wb.before_message_id,
+				}));
+				for (const { message } of parsedMessages) {
+					for (const r of ranges) {
+						if (message.id > r.after && (r.before === 0 || message.id < r.before)) {
+							hidden.add(message.id);
+							break;
+						}
+					}
+				}
+				return hidden;
+			}, [workingBlockAfterMessage, parsedMessages]);
 	// Build a set of message IDs that appear after the message
 	// currently being edited so they can be visually faded.
 	const afterEditingMessageIds = new Set<number>();
@@ -902,37 +1012,99 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 		}
 	}
 
-	return (
-		<div className="mx-auto w-full max-w-3xl py-6">
-			{isEmpty && !hasStreamOutput ? (
-				<div className="py-12 text-center text-content-secondary">
-					<p className="text-sm">Start a conversation with your agent.</p>
-				</div>
-			) : (
-				<div className="flex flex-col gap-3">
-					{parsedMessages.map(({ message, parsed }) =>
-						message.role === "user" ? (
-							<StickyUserMessage
-								key={message.id}
-								message={message}
-								parsed={parsed}
-								onEditUserMessage={onEditUserMessage}
-								editingMessageId={editingMessageId}
-								savingMessageId={savingMessageId}
-								isAfterEditingMessage={afterEditingMessageIds.has(message.id)}
-							/>
-						) : (
-							<ChatMessageItem
-								key={message.id}
-								message={message}
-								parsed={parsed}
-								savingMessageId={savingMessageId}
-								urlTransform={urlTransform}
-								isAfterEditingMessage={afterEditingMessageIds.has(message.id)}
-							/>
-						),
-					)}
-					{shouldRenderStreamAfterMessages && (
+		// Identify the last user message to determine the current turn.
+		// During streaming with tool calls, interior messages from the
+		// current turn (tool results, intermediate assistants) are hidden
+		// behind the live WorkingBlock.
+		const lastUserMsgIndex = (() => {
+			for (let i = parsedMessages.length - 1; i >= 0; i--) {
+				if (parsedMessages[i].message.role === "user") return i;
+			}
+			return -1;
+		})();
+
+		// Track whether we've seen the first assistant message in the
+		// current turn so we can distinguish "initial" from "interior."
+		let seenFirstAssistantInCurrentTurn = false;
+
+		return (
+			<div className="mx-auto w-full max-w-3xl py-6">
+				{isEmpty && !hasStreamOutput ? (
+					<div className="py-12 text-center text-content-secondary">
+						<p className="text-sm">Start a conversation with your agent.</p>
+					</div>
+				) : (
+					<div className="flex flex-col gap-3">
+							{parsedMessages.map(({ message, parsed }, idx) => {
+								const workingBlock = workingBlockAfterMessage.get(
+									message.id,
+								);
+
+								// Skip messages that fall inside a working block's
+								// range (interior tool results, intermediate
+								// assistant messages).
+								if (hiddenByWorkingBlock.has(message.id)) {
+									return null;
+								}
+
+								// During streaming with tool calls, skip interior
+								// messages from the current turn (tool results,
+								// intermediate assistant messages). The first
+								// assistant message is kept (with tool blocks hidden)
+								// so its initial text/reasoning is visible.
+								const isInCurrentTurn = idx > lastUserMsgIndex;
+								if (streamHasToolCalls && isInCurrentTurn && message.role !== "user") {
+									if (seenFirstAssistantInCurrentTurn) {
+										// Skip interior messages — they're behind
+										// the live WorkingBlock.
+										return null;
+									}
+									seenFirstAssistantInCurrentTurn = true;
+								}
+
+								// Suppress tool blocks on the first assistant message
+								// when it precedes a working block (REST) or during
+								// live streaming with tool calls.
+								const shouldHideTools =
+									!!workingBlock ||
+									(streamHasToolCalls && isInCurrentTurn && message.role === "assistant");
+
+								const isActive =
+									workingBlock && chatStatus
+										? ["running", "pending"].includes(chatStatus)
+										: false;
+								return (
+									<Fragment key={message.id}>
+										{message.role === "user" ? (
+											<StickyUserMessage
+												message={message}
+												parsed={parsed}
+												onEditUserMessage={onEditUserMessage}
+												editingMessageId={editingMessageId}
+												savingMessageId={savingMessageId}
+												isAfterEditingMessage={afterEditingMessageIds.has(message.id)}
+											/>
+										) : (
+											<ChatMessageItem
+												message={message}
+												parsed={parsed}
+												savingMessageId={savingMessageId}
+												urlTransform={urlTransform}
+												isAfterEditingMessage={afterEditingMessageIds.has(message.id)}
+												hideToolBlocks={shouldHideTools}
+											/>
+										)}
+										{workingBlock && (
+											<WorkingBlock
+												startedAt={workingBlock.started_at}
+												endedAt={workingBlock.ended_at}
+												isActive={
+													isActive && !workingBlock.ended_at
+												}
+											/>
+										)}								</Fragment>
+							);
+						})}					{shouldRenderStreamAfterMessages && !streamHasToolCalls && (
 						<StreamingOutput
 							streamState={streamState}
 							streamTools={streamTools}
@@ -943,7 +1115,13 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 							urlTransform={urlTransform}
 						/>
 					)}
-					{hasStreamOutput && parsedMessages.length === 0 && (
+					{shouldRenderStreamAfterMessages && streamHasToolCalls && (
+						<WorkingBlock
+							startedAt={workingStartRef.current ?? new Date().toISOString()}
+							isActive={true}
+						/>
+					)}
+					{hasStreamOutput && parsedMessages.length === 0 && !streamHasToolCalls && (
 						<StreamingOutput
 							streamState={streamState}
 							streamTools={streamTools}
@@ -952,6 +1130,12 @@ export const ConversationTimeline: FC<ConversationTimelineProps> = ({
 							showInitialPlaceholder={isAwaitingFirstStreamChunk}
 							retryState={retryState}
 							urlTransform={urlTransform}
+						/>
+					)}
+					{hasStreamOutput && parsedMessages.length === 0 && streamHasToolCalls && (
+						<WorkingBlock
+							startedAt={workingStartRef.current ?? new Date().toISOString()}
+							isActive={true}
 						/>
 					)}
 				</div>

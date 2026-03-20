@@ -4,6 +4,7 @@ import {
 	chat,
 	chatDesktopEnabled,
 	chatMessagesForInfiniteScroll,
+	chatUIMessagesForInfiniteScroll,
 	chatModelConfigs,
 	chatModels,
 	chats,
@@ -46,6 +47,7 @@ import { portForwardURL } from "utils/portForward";
 import type { ChatMessageInputRef } from "./AgentChatInput";
 import { useChatStore } from "./AgentDetail/ChatContext";
 import { getParentChatID, getWorkspaceAgent } from "./AgentDetail/chatHelpers";
+import { getCollapsedToolCallsEnabled } from "./AgentDetail/useCollapsedToolCalls";
 import { useWorkspaceCreationWatcher } from "./AgentDetail/useWorkspaceCreationWatcher";
 import {
 	AgentDetailLoadingView,
@@ -287,8 +289,20 @@ const AgentDetail: FC = () => {
 		...chat(agentId ?? ""),
 		enabled: Boolean(agentId),
 	});
+	const collapsedToolCalls = useMemo(
+		() => getCollapsedToolCallsEnabled(),
+		[],
+	);
+	// When collapsed mode is on we fetch from the ui-messages
+	// endpoint; otherwise the standard messages endpoint. Both
+	// share the same page shape except for working_blocks, which
+	// is only accessed through a guarded "in" check.
 	const chatMessagesQuery = useInfiniteQuery({
-		...chatMessagesForInfiniteScroll(agentId ?? ""),
+		...((collapsedToolCalls
+			? chatUIMessagesForInfiniteScroll(agentId ?? "")
+			: chatMessagesForInfiniteScroll(
+					agentId ?? "",
+				)) as ReturnType<typeof chatUIMessagesForInfiniteScroll>),
 		enabled: Boolean(agentId),
 	});
 	const chatsQuery = useQuery(chats());
@@ -371,6 +385,18 @@ const AgentDetail: FC = () => {
 	// Queued messages are only in the first page (most recent).
 	const chatQueuedMessages = chatMessagesQuery.data?.pages[0]?.queued_messages;
 
+	// Working blocks describe collapsed tool-call ranges to render
+	// as "Working" indicators between boundary messages.
+	const workingBlocks = useMemo(() => {
+		if (!collapsedToolCalls) return [];
+		const pages = chatMessagesQuery.data?.pages;
+		if (!pages) return [];
+		return pages.flatMap((p) =>
+			"working_blocks" in p
+				? (p as TypesGen.ChatUIMessagesResponse).working_blocks
+				: [],
+		);
+	}, [chatMessagesQuery.data, collapsedToolCalls]);
 	// Build a synthetic ChatMessagesResponse from the flattened
 	// data for backward compat with useChatStore.
 	const chatMessagesData: TypesGen.ChatMessagesResponse | undefined =
@@ -871,6 +897,8 @@ const AgentDetail: FC = () => {
 			isArchived={isArchived}
 			hasWorkspace={Boolean(workspaceId)}
 			store={store}
+			workingBlocks={workingBlocks}
+			collapsedToolCalls={collapsedToolCalls}
 			editing={editing}
 			pendingEditMessageId={pendingEditMessageId}
 			effectiveSelectedModel={effectiveSelectedModel}

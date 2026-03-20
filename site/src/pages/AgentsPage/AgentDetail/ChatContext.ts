@@ -758,6 +758,7 @@ export const useChatStore = (
 						if (nextStatus === "pending" || nextStatus === "waiting") {
 							store.clearStreamState();
 							store.clearRetryState();
+							queryClient.invalidateQueries({ queryKey: ["chatUIMessages", chatID] });
 						}
 						if (nextStatus === "running") {
 							store.clearRetryState();
