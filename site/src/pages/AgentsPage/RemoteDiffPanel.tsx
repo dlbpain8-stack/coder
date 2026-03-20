@@ -225,7 +225,7 @@ export const RemoteDiffPanel: FC<RemoteDiffPanelProps> = ({
 				chatInputRef={chatInputRef}
 				scrollToFile={scrollTarget}
 				onScrollToFileComplete={handleScrollComplete}
-			/>
-		</div>
+					storageKey={`remote-${chatId}`}
+				/>		</div>
 	);
 };

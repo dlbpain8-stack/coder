@@ -91,6 +91,8 @@ interface DiffViewerProps {
 	scrollToFile?: string | null;
 	/** Called after scrollToFile has been processed. */
 	onScrollToFileComplete?: () => void;
+	/** Optional key for persisting collapsed file state to localStorage. */
+	storageKey?: string;
 }
 
 // -------------------------------------------------------------------
@@ -132,6 +134,16 @@ const STICKY_HEADER_CSS = [
 	// sidebar and works even when the tree is hidden in narrow
 	// layouts.
 	"[data-change-icon] { display: none !important; }",
+
+	// Ensure the header-prefix slot (collapse chevron) renders
+	// before the CSS-generated change-type letter (A/D/M/R) so
+	// the order matches the collapsed header.
+	"[data-header-content] > slot[name='header-prefix'] {",
+	"  order: -1;",
+	"  display: flex;",
+	"  align-items: center;",
+	"}",
+
 	"[data-diffs-header] [data-header-content]::before {",
 	"  font-size: 11px;",
 	"  font-weight: 600;",
@@ -205,6 +217,34 @@ export function loadDiffStyle(): DiffStyle {
 
 export function saveDiffStyle(style: DiffStyle): void {
 	localStorage.setItem(DIFF_STYLE_KEY, style);
+}
+
+const COLLAPSED_FILES_KEY_PREFIX = "agents.collapsed-diffs";
+
+function loadCollapsedFiles(storageKey: string): Set<string> {
+	try {
+		const raw = localStorage.getItem(
+			`${COLLAPSED_FILES_KEY_PREFIX}.${storageKey}`,
+		);
+		if (raw) {
+			const parsed: unknown = JSON.parse(raw);
+			if (Array.isArray(parsed)) {
+				return new Set(
+					parsed.filter((v): v is string => typeof v === "string"),
+				);
+			}
+		}
+	} catch {
+		// Corrupted data — start fresh.
+	}
+	return new Set();
+}
+
+function saveCollapsedFiles(storageKey: string, files: Set<string>): void {
+	localStorage.setItem(
+		`${COLLAPSED_FILES_KEY_PREFIX}.${storageKey}`,
+		JSON.stringify([...files]),
+	);
 }
 
 /** Width of the file tree sidebar in pixels. */
@@ -408,6 +448,33 @@ const FileTreeNodeView: FC<{
 };
 
 // -------------------------------------------------------------------
+// Collapse toggle rendered in each file header via renderHeaderPrefix
+// -------------------------------------------------------------------
+
+const CollapseChevron: FC<{
+	collapsed: boolean;
+	onToggle: () => void;
+}> = ({ collapsed, onToggle }) => (
+	<button
+		type="button"
+		onClick={(e) => {
+			e.stopPropagation();
+			onToggle();
+		}}
+		className="flex items-center border-none bg-transparent cursor-pointer p-0 text-content-secondary hover:text-content-primary outline-none"
+		aria-label={collapsed ? "Expand file" : "Collapse file"}
+		data-testid="collapse-file-toggle"
+	>
+		<ChevronRightIcon
+			className={cn(
+				"size-3.5 shrink-0 transition-transform",
+				!collapsed && "rotate-90",
+			)}
+		/>
+	</button>
+);
+
+// -------------------------------------------------------------------
 // Lazy file diff wrapper
 // -------------------------------------------------------------------
 
@@ -423,15 +490,19 @@ const FileTreeNodeView: FC<{
 const LazyFileDiff = memo<{
 	fileDiff: FileDiffMetadata;
 	options: ComponentProps<typeof FileDiff>["options"];
+	collapsed?: boolean;
 	lineAnnotations?: DiffLineAnnotation<string>[];
 	renderAnnotation?: (annotation: DiffLineAnnotation<string>) => ReactNode;
+	renderHeaderPrefix?: ComponentProps<typeof FileDiff>["renderHeaderPrefix"];
 	selectedLines?: SelectedLineRange | null;
 }>(
 	({
 		fileDiff,
 		options,
+		collapsed,
 		lineAnnotations,
 		renderAnnotation: renderAnnotationProp,
+		renderHeaderPrefix: renderHeaderPrefixProp,
 		selectedLines,
 	}) => {
 		const placeholderRef = useRef<HTMLDivElement>(null);
@@ -458,6 +529,11 @@ const LazyFileDiff = memo<{
 			return () => observer.disconnect();
 		}, [visible]);
 
+		const mergedOptions = useMemo(
+			() => (collapsed ? { ...options, collapsed: true } : options),
+			[options, collapsed],
+		);
+
 		if (!visible) {
 			return (
 				<div
@@ -476,10 +552,11 @@ const LazyFileDiff = memo<{
 		return (
 			<FileDiff
 				fileDiff={fileDiff}
-				options={options}
+				options={mergedOptions}
 				style={DIFFS_FONT_STYLE}
 				lineAnnotations={lineAnnotations}
 				renderAnnotation={renderAnnotationProp}
+				renderHeaderPrefix={renderHeaderPrefixProp}
 				selectedLines={selectedLines}
 			/>
 		);
@@ -488,7 +565,9 @@ const LazyFileDiff = memo<{
 		if (
 			prev.fileDiff !== next.fileDiff ||
 			prev.options !== next.options ||
+			prev.collapsed !== next.collapsed ||
 			prev.lineAnnotations !== next.lineAnnotations ||
+			prev.renderHeaderPrefix !== next.renderHeaderPrefix ||
 			prev.selectedLines !== next.selectedLines
 		) {
 			return false;
@@ -523,9 +602,35 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 	renderAnnotation,
 	scrollToFile,
 	onScrollToFileComplete,
+	storageKey,
 }) => {
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";
+
+	// ---------------------------------------------------------------
+	// Collapsed file state
+	// ---------------------------------------------------------------
+	const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(() =>
+		storageKey ? loadCollapsedFiles(storageKey) : new Set(),
+	);
+
+	const toggleFileCollapsed = useCallback(
+		(fileName: string) => {
+			setCollapsedFiles((prev) => {
+				const next = new Set(prev);
+				if (next.has(fileName)) {
+					next.delete(fileName);
+				} else {
+					next.add(fileName);
+				}
+				if (storageKey) {
+					saveCollapsedFiles(storageKey, next);
+				}
+				return next;
+			});
+		},
+		[storageKey],
+	);
 
 	const diffOptions = useMemo(() => {
 		const base = getDiffViewerOptions(isDark);
@@ -651,6 +756,25 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 		);
 	}, [sortedFiles, getSelectedLines]);
 
+	// Per-file render callbacks for the collapse chevron injected
+	// into each @pierre/diffs file header via renderHeaderPrefix.
+	const perFileHeaderPrefix = useMemo(
+		() =>
+			new Map(
+				sortedFiles.map((f) => {
+					const isCollapsed = collapsedFiles.has(f.name);
+					const cb = () => (
+						<CollapseChevron
+							collapsed={isCollapsed}
+							onToggle={() => toggleFileCollapsed(f.name)}
+						/>
+					);
+					return [f.name, cb] as const;
+				}),
+			),
+		[sortedFiles, collapsedFiles, toggleFileCollapsed],
+	);
+
 	// ---------------------------------------------------------------
 	// Container width measurement via ResizeObserver so we can decide
 	// whether to show the file tree sidebar without a prop from the
@@ -764,19 +888,30 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 		};
 	}, [showTree, sortedFiles.length]);
 
-	const handleFileClick = useCallback((name: string) => {
-		const el = fileRefs.current.get(name);
-		if (el) {
-			el.scrollIntoView({ block: "start" });
-			setActiveFile(name);
-		}
-	}, []);
+	const handleFileClick = useCallback(
+		(name: string) => {
+			// Auto-expand if collapsed so the user sees the diff.
+			if (collapsedFiles.has(name)) {
+				toggleFileCollapsed(name);
+			}
+			const el = fileRefs.current.get(name);
+			if (el) {
+				el.scrollIntoView({ block: "start" });
+				setActiveFile(name);
+			}
+		},
+		[collapsedFiles, toggleFileCollapsed],
+	);
 
 	// Scroll to a file programmatically when the parent sets
 	// scrollToFile. This enables external navigation (e.g.
 	// clicking a file reference chip in the chat input).
 	useEffect(() => {
 		if (scrollToFile) {
+			// Auto-expand if collapsed.
+			if (collapsedFiles.has(scrollToFile)) {
+				toggleFileCollapsed(scrollToFile);
+			}
 			const el = fileRefs.current.get(scrollToFile);
 			if (el) {
 				el.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -784,7 +919,12 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 			}
 			onScrollToFileComplete?.();
 		}
-	}, [scrollToFile, onScrollToFileComplete]);
+	}, [
+		scrollToFile,
+		onScrollToFileComplete,
+		collapsedFiles,
+		toggleFileCollapsed,
+	]);
 
 	// ---------------------------------------------------------------
 	// Viewport height for the last-file min-height trick: setting
@@ -905,8 +1045,12 @@ export const DiffViewer: FC<DiffViewerProps> = ({
 											options={
 												perFileOptions?.get(fileDiff.name) ?? fileOptions
 											}
+											collapsed={collapsedFiles.has(fileDiff.name)}
 											lineAnnotations={perFileAnnotations?.get(fileDiff.name)}
 											renderAnnotation={renderAnnotation}
+											renderHeaderPrefix={perFileHeaderPrefix.get(
+												fileDiff.name,
+											)}
 											selectedLines={
 												perFileSelectedLines?.get(fileDiff.name) ?? null
 											}
